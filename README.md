@@ -470,6 +470,58 @@ terminal:
 Roll back by removing that line and recreating the container. To debug a suspected gap, first
 try the log-mode variant (change `defaultAction` to `SCMP_ACT_LOG`) and read `dmesg | grep 1326`.
 
+## Addendum: network tools with raw sockets and LAN reach (a deliberate widening)
+
+Everything above narrows the sandbox. This addendum records the opposite, operator-requested
+change: giving the agent real network tooling (nmap, fping, masscan, mtr, tcpdump, hping3) including
+raw sockets, and letting it reach the home LAN. It is documented here because it **overrides two
+earlier controls**: `no-new-privileges` and the seccomp ban on `AF_PACKET`. Files:
+[`docker/hermes-sandbox-nettools/`](docker/hermes-sandbox-nettools/).
+
+![why NNP had to go](diagrams/18_addendum_network_tools/01_why_nnp_had_to_go.svg)
+
+**Step 1, unprivileged only.** The tools were first added to a derived image and tested under the
+real sandbox flags. Without raw sockets, TCP-connect scans (`nmap -sT -Pn`), `fping` (ICMP datagram
+sockets), `traceroute`, `tracepath` and `dig` work; `ping`, `mtr`, `masscan`, `hping3`, `tcpdump` and
+`nmap -sS/-O/-sU` do not.
+
+**Step 2, raw sockets.** For a non-root user the only workable route is file capabilities
+(`setcap cap_net_raw+ep`), and the kernel ignores those under `no-new-privileges`. Hermes hardcodes
+`--cap-drop ALL` and NNP, but appends `docker_extra_args` last, so two config lines override them
+without patching Hermes (they survive `hermes update`): `--cap-add=NET_RAW` and
+`--security-opt=no-new-privileges=false`. Dropping NNP also exposed two more blockers, both fixed in a
+**copy** of the seccomp profile: `AF_PACKET` sockets (nmap/pcap/tcpdump) and `setuid/setgid/setgroups/capset`
+(runc's init fails without them once NNP is off).
+
+![what changed](diagrams/18_addendum_network_tools/02_what_changed.svg)
+
+**Step 3, LAN reach.** The egress chain previously rejected every private range. It now returns
+(accepts) the home /24 only, and a new rule drops any packet leaving the sandbox bridge whose source
+is not in the bridge subnet, because raw sockets make spoofing possible. Other private ranges stay
+blocked, and the host's own LAN address stays behind UFW (only the Ollama port is open from the sandbox).
+
+![egress](diagrams/18_addendum_network_tools/03_egress_policy.svg)
+
+**Compensating controls and the honest ledger.** Setuid/setgid bits are stripped from the image (the
+thing NNP mainly protected against), the container is still non-root, only `NET_RAW` was added, and
+seccomp is still default-deny. What is *not* solved: any LAN device is now reachable by whatever the
+agent runs, and the "only scan X" rules in `AGENTS.md` are instructions to a model, not enforcement.
+Given that local models on this stack have previously created unrequested scheduled jobs of their own,
+treat that as a real risk. ARP/Layer-2 behaviour of the sandbox bridge was not tested.
+
+![ledger](diagrams/18_addendum_network_tools/04_tradeoff_ledger.svg)
+
+**Verification** (live container, uid 1000, `NoNewPrivs: 0`): `nmap -sS`/`-O`, `ping`, `mtr`, `masscan`
+and `tcpdump` work; a LAN ping sweep found 14 hosts; the gateway SYN scan worked; every probed port on
+the host's own LAN address was filtered except Ollama; another private range was still blocked. Not
+verified: the agent driving these tools end-to-end (its own test run timed out; the checks above were run
+directly in the container).
+
+![verification](diagrams/18_addendum_network_tools/05_verification.svg)
+
+**Rollback:** restore the previous `config.yaml` and egress script, restart the Hermes gateway user unit
+(it caches the image/args and otherwise recreates the old container), remove the container.
+
 ## How to apply this yourself
 
 See [`diagrams/11_howto_setup`](diagrams/11_howto_setup.svg) for the full flow. Short version:
@@ -532,6 +584,13 @@ diagrams/
     02_allowlist_composition.{dot,svg,png}
     03_argument_filters.{dot,svg,png}
     04_validation_results.{dot,svg,png}
+  18_addendum_network_tools/
+    01_why_nnp_had_to_go.{dot,svg,png}
+    02_what_changed.{dot,svg,png}
+    03_egress_policy.{dot,svg,png}
+    04_tradeoff_ledger.{dot,svg,png}
+    05_verification.{dot,svg,png}
+docker/hermes-sandbox-nettools/      # raw-socket network tools: image, seccomp copy, egress script, config
 docker/hermes-sandbox-seccomp/       # profile, builder, workload, negative tests, evidence
 docker/hermes-sandbox-graphviz/Dockerfile   # the validated derived-image recipe (Graphviz example)
 .github/workflows/verify-diagrams.yml   # re-renders every .dot on push, diffs against committed SVG

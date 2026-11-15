@@ -1,0 +1,8 @@
+# terminal: section of ~/.hermes/config.yaml (only the relevant keys)
+terminal:
+  docker_image: hermes-sandbox:net
+  docker_extra_args:
+    - --cap-add=NET_RAW                       # Hermes drops ALL caps; NET_RAW must be in the bounding set
+    - --security-opt=no-new-privileges=false  # file caps are ignored under NNP; appended after Hermes's own flag
+    - --security-opt=seccomp=/path/to/seccomp-hermes-net.json
+    - --network=hermes-sbx

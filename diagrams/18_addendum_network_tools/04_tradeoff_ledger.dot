@@ -1,0 +1,12 @@
+digraph Ledger {
+  rankdir=LR;
+  bgcolor="#0a0e12"; fontname="Helvetica"; fontcolor="#dfe6ee"; labelloc="t"; fontsize=16;
+  node [style=filled, fontname="Helvetica", fontcolor="#dfe6ee", shape=box, penwidth=1.5, fillcolor="#1a1f26", color="#556070"];
+  edge [color="#556070", fontcolor="#ffa93a", fontname="Helvetica"];
+  label="Tradeoff ledger: what was given up, gained, and compensated";
+  lost [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", label="GIVEN UP\nno-new-privileges\nLAN isolation\nAF_PACKET refused by seccomp"];
+  gained [fillcolor="#152a3a", color="#39d0ff", label="GAINED\nSYN/OS/UDP scans, ping, mtr\nmasscan, tcpdump, hping3\nreachability of LAN devices"];
+  comp [fillcolor="#0f2a20", color="#39ffb0", label="COMPENSATING CONTROLS\nno setuid binaries, non-root\nonly NET_RAW added\nanti-spoof rule, other ranges blocked\nhost still UFW-filtered"];
+  open [fillcolor="#3a2a0a", color="#ffa93a", label="STILL OPEN\nLAN devices reachable by anything\nthe agent runs; instructions in\nAGENTS.md are not enforcement;\nARP/L2 behaviour not tested"];
+  lost -> gained -> comp -> open;
+}

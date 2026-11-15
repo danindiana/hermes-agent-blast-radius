@@ -1,0 +1,14 @@
+digraph Verify {
+  rankdir=TB;
+  bgcolor="#0a0e12"; fontname="Helvetica"; fontcolor="#dfe6ee"; labelloc="t"; fontsize=16;
+  node [style=filled, fontname="Helvetica", fontcolor="#dfe6ee", shape=box, penwidth=1.5, fillcolor="#1a1f26", color="#556070"];
+  edge [color="#556070", fontcolor="#ffa93a", fontname="Helvetica"];
+  label="Verified in the live container (uid 1000, NoNewPrivs 0)";
+  c [fillcolor="#152a3a", color="#39d0ff", label="docker inspect: CapAdd += NET_RAW\nSecurityOpt: no-new-privileges=false\n/proc/self/status: NoNewPrivs 0, CapBnd has bit 13"];
+  a [fillcolor="#0f2a20", color="#39ffb0", label="nmap -sS / -O, ping, mtr,\nmasscan, tcpdump: OK"];
+  b [fillcolor="#0f2a20", color="#39ffb0", label="LAN ping sweep: 14 hosts up\ngateway SYN scan OK"];
+  d [fillcolor="#0f2a20", color="#39ffb0", label="Host's LAN address: every probed\nport filtered except Ollama"];
+  e [fillcolor="#0f2a20", color="#39ffb0", label="Other private range: still blocked"];
+  f [fillcolor="#3a2a0a", color="#ffa93a", label="Not verified: the agent driving the\nsame tools end-to-end (its own run\ntimed out); ARP-level behaviour"];
+  c -> a; c -> b; c -> d; c -> e; c -> f [style=dashed];
+}

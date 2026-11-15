@@ -1,0 +1,16 @@
+digraph WhyNNP {
+  rankdir=TB;
+  bgcolor="#0a0e12"; fontname="Helvetica"; fontcolor="#dfe6ee"; labelloc="t"; fontsize=16;
+  node [style=filled, fontname="Helvetica", fontcolor="#dfe6ee", shape=box, penwidth=1.5, fillcolor="#1a1f26", color="#556070"];
+  edge [color="#556070", fontcolor="#ffa93a", fontname="Helvetica"];
+  label="Why raw sockets forced no-new-privileges off";
+  user [fillcolor="#1a1f26", label="Sandbox process\nuser pn (uid 1000), not root\nCapPrm = 0, CapEff = 0"];
+  filecap [fillcolor="#152a3a", color="#39d0ff", label="nmap has file capability\ncap_net_raw+ep (setcap)"];
+  exec [fillcolor="#1a1f26", label="execve(nmap)"];
+  nnp [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", label="no-new-privileges = 1\nkernel: new permitted caps must be\na subset of old permitted (empty)\n→ file caps ignored / exec denied"];
+  nonnp [fillcolor="#0f2a20", color="#39ffb0", label="no-new-privileges = 0\nfile caps honoured\nbounded by CapBnd"];
+  bnd [fillcolor="#3a2a0a", color="#ffa93a", label="Hermes hardcodes --cap-drop ALL\nCapBnd lacked NET_RAW\n→ also needs --cap-add=NET_RAW"];
+  raw [fillcolor="#0f2a20", color="#39ffb0", penwidth=2.5, label="nmap -sS / -O, ping, mtr,\nmasscan, tcpdump work"];
+  user -> exec; filecap -> exec; exec -> nnp [label="NNP on\n(Hermes default)"]; exec -> nonnp [label="NNP off\n(extra arg override)"];
+  nonnp -> bnd; bnd -> raw;
+}

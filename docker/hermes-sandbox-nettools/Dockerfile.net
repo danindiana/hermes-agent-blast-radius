@@ -1,0 +1,19 @@
+# Network diagnostics/scanning tools on top of hermes-sandbox:mol, WITH raw-socket support.
+#   docker build -t hermes-sandbox:net -f Dockerfile.net .
+# Raw sockets for non-root user pn come from file capabilities (cap_net_raw) -- these only work when the container
+# runs WITHOUT no-new-privileges, so all setuid bits are stripped below to compensate.
+# Needs a seccomp profile allowing AF_PACKET (seccomp-hermes-net.json).
+ARG BASE=hermes-sandbox:mol
+FROM ${BASE}
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      nmap ncat fping hping3 traceroute mtr-tiny iputils-ping iputils-tracepath \
+      dnsutils whois netcat-openbsd socat tcpdump iproute2 arping masscan \
+      curl ca-certificates libcap2-bin \
+    && rm -rf /var/lib/apt/lists/*
+RUN for b in nmap hping3 masscan tcpdump arping /bin/ping /usr/bin/ping; do \
+      p=$(command -v $b || true); [ -n "$p" ] && setcap cap_net_raw+ep "$(readlink -f $p)"; done; \
+    setcap cap_net_raw+ep /usr/bin/mtr-packet 2>/dev/null || true; \
+    find / -xdev -perm /6000 -type f -exec chmod ug-s {} + 2>/dev/null; true
+ENV NMAP_PRIVILEGED=1
+USER pn

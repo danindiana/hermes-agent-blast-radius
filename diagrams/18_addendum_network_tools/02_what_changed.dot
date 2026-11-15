@@ -1,0 +1,13 @@
+digraph Changed {
+  rankdir=LR;
+  bgcolor="#0a0e12"; fontname="Helvetica"; fontcolor="#dfe6ee"; labelloc="t"; fontsize=16;
+  node [style=filled, fontname="Helvetica", fontcolor="#dfe6ee", shape=box, penwidth=1.5, fillcolor="#1a1f26", color="#556070"];
+  edge [color="#556070", fontcolor="#ffa93a", fontname="Helvetica"];
+  label="Four layers changed — none by patching Hermes source";
+  img [fillcolor="#152a3a", color="#39d0ff", label="1  Image (Dockerfile.net)\nsetcap cap_net_raw+ep on tools\nALL setuid/setgid bits stripped\nENV NMAP_PRIVILEGED=1"];
+  cfg [fillcolor="#152a3a", color="#39d0ff", label="2  config.yaml docker_extra_args\n--cap-add=NET_RAW\n--security-opt=no-new-privileges=false\n(extra args are appended last)"];
+  sec [fillcolor="#152a3a", color="#39d0ff", label="3  Seccomp (copy of the profile)\n+ socket(AF_PACKET)\n+ setuid/setgid/setgroups/capset\n(runc init needs them without NNP)"];
+  egr [fillcolor="#152a3a", color="#39d0ff", label="4  Host firewall (DOCKER-USER)\nRETURN for home /24 LAN\nanti-spoof DROP on the bridge\nother private ranges still REJECT"];
+  keep [fillcolor="#0f2a20", color="#39ffb0", label="Unchanged: non-root user, cap-drop ALL\n(+3 base caps), pids-limit, default-deny\nseccomp, single rw mount, ro mounts"];
+  img -> cfg -> sec -> egr; egr -> keep [style=dashed];
+}

@@ -1,0 +1,17 @@
+digraph Egress {
+  rankdir=LR;
+  bgcolor="#0a0e12"; fontname="Helvetica"; fontcolor="#dfe6ee"; labelloc="t"; fontsize=16;
+  node [style=filled, fontname="Helvetica", fontcolor="#dfe6ee", shape=box, penwidth=1.5, fillcolor="#1a1f26", color="#556070"];
+  edge [color="#556070", fontcolor="#ffa93a", fontname="Helvetica"];
+  label="Egress from the sandbox network (host DOCKER-USER chain)";
+  sb [fillcolor="#152a3a", color="#39d0ff", label="Sandbox\n(own bridge /24)"];
+  spoof [shape=diamond, fillcolor="#3a2a0a", color="#ffa93a", label="source IP in\nbridge subnet?"];
+  drop [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", label="DROP\n(spoofed source)"];
+  chain [shape=diamond, fillcolor="#3a2a0a", color="#ffa93a", label="destination?"];
+  lan [fillcolor="#0f2a20", color="#39ffb0", label="Home LAN /24\nALLOWED (new)"];
+  priv [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", label="10/8, 172.16/12, 169.254/16,\n100.64/10, rest of 192.168/16\nREJECT (unchanged)"];
+  net [fillcolor="#0f2a20", color="#39ffb0", label="Internet\nopen (unchanged)"];
+  host [fillcolor="#1a1f26", label="Host's own LAN address\nINPUT chain / UFW:\nonly Ollama port open"];
+  sb -> spoof; spoof -> drop [label="no"]; spoof -> chain [label="yes"];
+  chain -> lan; chain -> priv; chain -> net; lan -> host [style=dashed, label="if it is the host"];
+}
