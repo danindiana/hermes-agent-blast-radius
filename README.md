@@ -547,6 +547,22 @@ During a long autonomous research session (`local-946ecf9c...`, 325+ messages), 
 
 ![live verification](diagrams/19_addendum_qwen4_400k_context_wall/06_live_verification_after_fix.svg)
 
+## Addendum: Live `qwen4:1m` switchover, `/model` picker UX, and breaking past the 412K wall
+
+Full standalone write-up: **[`qwen4-1m-live-switchover/README.md`](qwen4-1m-live-switchover/README.md)**.
+
+Actually switching the live resumed 400K+ session onto `qwen4:1m` (and filing upstream [NousResearch/hermes-agent#169436](https://github.com/NousResearch/hermes-agent/issues/169436) + PR [#169437](https://github.com/NousResearch/hermes-agent/pull/169437)) surfaced four operational gotchas:
+
+1. **Resumed sessions stay pinned to `state.db`'s persisted model (`qwen4:latest`):** Even after `qwen4:1m` was created and `hermes update` (`0d1146454c`) reloaded fresh gateway/CLI processes with `max_turns: 200`, `hermes --resume` replayed `qwen4:latest` (`412K`) and hit the `412,160` ceiling twice more (`task 391` at `412,101/412,160` and `task 5664` truncated to `411,318`) until explicitly running `/model qwen4:1m`.
+2. **Two-level `/model` picker UX:** `qwen4:1m` was confirmed at index `0` in `ollama list`, `/v1/models`, `provider_models_cache.json`, and the `model.options` RPC — but the top-level **Custom endpoint** row shows only the active model (`qwen4:latest`) until you drill into it (or type `/model qwen4:1m` directly).
+3. **`hermes update` & `detect_code_skew()`:** `hermes update` resets unmerged local `.py` patches until PR `#169437` merges (while keeping `config.yaml` and `qwen4:1m` intact), and editing `.py` files on disk while the gateway is running trips `detect_code_skew()` (`5098`) on `/model`.
+4. **Live breakthrough past the wall (`14:33:44 CST`):** Switching to `/model qwen4:1m` loaded `n_ctx_slot = 1,048,576` (`100% GPU` `q4_0` KV, `GPU0 14,331 MiB`, `GPU1 5,791 MiB`, `0 MiB` CPU KV spill) and accepted **`429,450` tokens** (`+17,290` past the old `412,160` ceiling, zero truncation, `619,126` tokens free). Note the one-time cold prefill tradeoff (`~431 tok/s` ≈ `16.6 min` for `429K` tokens vs. Hermes's default `900s` `agent.local_stream_stale_timeout`; rolling checkpoints make a retry resume at ~90% if the 900s watchdog fires, or raise `local_stream_stale_timeout: 1800`).
+
+![resume switchover gotchas](diagrams/20_addendum_qwen4_1m_switchover/01_resume_switchover_gotchas.svg)
+![model picker visibility](diagrams/20_addendum_qwen4_1m_switchover/02_model_picker_visibility.svg)
+![live 429k breakthrough](diagrams/20_addendum_qwen4_1m_switchover/03_live_429k_breakthrough.svg)
+![upstream update lifecycle](diagrams/20_addendum_qwen4_1m_switchover/04_upstream_and_update_lifecycle.svg)
+
 ## How to apply this yourself
 
 See [`diagrams/11_howto_setup`](diagrams/11_howto_setup.svg) for the full flow. Short version:
@@ -622,7 +638,13 @@ diagrams/
     04_vram_budget_412k_vs_1m.{dot,svg,png}
     05_hermes_metadata_bugs_and_fix.{dot,svg,png}
     06_live_verification_after_fix.{dot,svg,png}
-qwen4-400k-context-wall/             # full 400K->1M context wall write-up, Modelfile, Hermes patch, upstream issue draft
+  20_addendum_qwen4_1m_switchover/
+    01_resume_switchover_gotchas.{dot,svg,png}
+    02_model_picker_visibility.{dot,svg,png}
+    03_live_429k_breakthrough.{dot,svg,png}
+    04_upstream_and_update_lifecycle.{dot,svg,png}
+qwen4-400k-context-wall/             # full 400K->1M context wall write-up, Modelfile, Hermes patch, upstream issue/PR
+qwen4-1m-live-switchover/            # live switchover gotchas, /model picker UX, 429K breakthrough past 412K wall, watchdog math
 docker/hermes-sandbox-nettools/      # raw-socket network tools: image, seccomp copy, egress script, config
 docker/hermes-sandbox-seccomp/       # profile, builder, workload, negative tests, evidence
 docker/hermes-sandbox-graphviz/Dockerfile   # the validated derived-image recipe (Graphviz example)

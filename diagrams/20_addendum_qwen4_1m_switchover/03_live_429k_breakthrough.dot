@@ -1,0 +1,16 @@
+digraph BreakthroughPast412K {
+  rankdir=LR;
+  bgcolor="#0a0e12"; fontname="Helvetica"; fontcolor="#dfe6ee"; labelloc="t"; fontsize=16;
+  node [style=filled, fontname="Helvetica", fontcolor="#dfe6ee", shape=box, penwidth=1.5, fillcolor="#1a1f26", color="#556070"];
+  edge [color="#556070", fontcolor="#ffa93a", fontname="Helvetica"];
+  label="Live breakthrough past the 412,160-token wall on session local-946ecf9c... (14:33:44 CST)";
+
+  before [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", label="BEFORE (qwen4:latest @ 14:29:24)\nn_ctx_slot = 412,160\nPrompt > 412,160 → front-truncated to 411,318\nAll 7 checkpoints [402K..409K] erased\nGPU0 15,444 MiB | GPU1 8,507 MiB\n44%/56% CPU/GPU (19 MoE on GPU)"];
+
+  after [fillcolor="#0f2a20", color="#39ffb0", penwidth=2.5, label="AFTER (qwen4:1m @ 14:33:44)\nn_ctx_slot = 1,048,576 (41.0% used, 619K free)\ntask.n_tokens = 429,450 (+17,290 past old wall!)\nZERO truncation | 42/42 layers offloaded\nGPU0 14,331 MiB (53°C) | GPU1 5,791 MiB (49°C)\n100% GPU KV (q4_0 main + f16 draft, 0 CPU KV)"];
+
+  perf [fillcolor="#3a2a0a", color="#ffa93a", label="One-Time Cold Prefill Tradeoff\n1M KV takes 9.53 GiB → more MoE in 188G RAM\nCold prefill: ~431 tok/s (~16.6m for 429K)\nWatch Hermes 900s local_stream_stale_timeout!\nAfter warm-up: 98–100% KV reuse (1–15s/turn)"];
+
+  before -> after [label="/model qwen4:1m"];
+  after -> perf [label="first cold turn"];
+}

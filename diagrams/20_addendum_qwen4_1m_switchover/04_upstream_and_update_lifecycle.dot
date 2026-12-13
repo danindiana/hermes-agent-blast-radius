@@ -1,0 +1,17 @@
+digraph UpstreamAndUpdateLifecycle {
+  rankdir=TB;
+  bgcolor="#0a0e12"; fontname="Helvetica"; fontcolor="#dfe6ee"; labelloc="t"; fontsize=16;
+  node [style=filled, fontname="Helvetica", fontcolor="#dfe6ee", shape=box, penwidth=1.5, fillcolor="#1a1f26", color="#556070"];
+  edge [color="#556070", fontcolor="#ffa93a", fontname="Helvetica"];
+  label="Upstream filing + hermes update lifecycle for local patches";
+
+  local_fix [fillcolor="#152a3a", color="#39d0ff", label="Local Patch Applied (14:07)\nagent/model_metadata.py:_ollama_show_context()\n+ serving_context_length + float scientific num_ctx\nVerified live: qwen4:latest→412K, qwen4:1m→1M"];
+  upstream [fillcolor="#0f2a20", color="#39ffb0", label="Filed Upstream on NousResearch/hermes-agent (14:15)\nIssue #169436 (bug report + repro)\nPR #169437 (danindiana:fix/ollama-serving-context-length)\n51/51 metadata & Ollama unit tests passing"];
+  upd [fillcolor="#3a2a0a", color="#ffa93a", label="hermes update (14:27 → 0d1146454c)\nCleanly resets local checkout to upstream HEAD\nUnmerged local patch stashed/reverted until PR merges\nconfig.yaml (max_turns: 200) & qwen4:1m Modelfile survive!"];
+  note [fillcolor="#152a3a", color="#39d0ff", label="Why qwen4:1m Still Works Even Pre-Merge\nGGUF context_length (1,048,576) == Modelfile num_ctx (1,048,576)\nOnce PR #169437 merges, future hermes updates keep both fixes\n(and guard against detect_code_skew() by never editing live .py)"];
+
+  local_fix -> upstream;
+  local_fix -> upd;
+  upd -> note;
+  upstream -> note [style=dashed, label="permanent fix on merge"];
+}

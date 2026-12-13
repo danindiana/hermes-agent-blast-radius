@@ -1,0 +1,16 @@
+digraph ResumeSwitchoverGotchas {
+  rankdir=TB;
+  bgcolor="#0a0e12"; fontname="Helvetica"; fontcolor="#dfe6ee"; labelloc="t"; fontsize=16;
+  node [style=filled, fontname="Helvetica", fontcolor="#dfe6ee", shape=box, penwidth=1.5, fillcolor="#1a1f26", color="#556070"];
+  edge [color="#556070", fontcolor="#ffa93a", fontname="Helvetica"];
+  label="Why resuming after creating qwen4:1m still hit the 412K wall twice";
+
+  create [fillcolor="#0f2a20", color="#39ffb0", label="14:08  qwen4:1m Created & Verified\nModelfile: PARAMETER num_ctx 1048576\nOllama: OLLAMA_KV_CACHE_TYPE=q4_0"];
+  resume1 [fillcolor="#3a2a0a", color="#ffa93a", label="14:13  Session Resumed (Before Switch)\nstate.db still records model = qwen4:latest\nPre-restart gateway + bg-review keep loading qwen4:latest"];
+  wall1 [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", label="14:23  Hit #1: task 391 on qwen4:latest\n402,714 in + 9,387 gen = 412,101 / 412,160\n(59 tokens from hard cap)"];
+  update [fillcolor="#152a3a", color="#39d0ff", label="14:27  hermes update (0d1146454c) + Resume\nFresh gateway/CLI loads max_turns: 200\nReverts unmerged local model_metadata.py patch\nSession STILL bound to qwen4:latest in state.db"];
+  wall2 [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", label="14:29:24  Hit #2: task 5664 on qwen4:latest\nread_file x2 pushes prompt past 412,160\nTruncated to 411,318 → checkpoints erased → 7.5m cold prefill"];
+  sw [fillcolor="#0f2a20", color="#39ffb0", penwidth=2.5, label="14:33:44  Explicit /model qwen4:1m Switch\nn_ctx_slot = 1,048,576 | task.n_tokens = 429,450\n+17,290 tokens PAST old 412K wall (0 truncation!)"];
+
+  create -> resume1 -> wall1 -> update -> wall2 -> sw;
+}
