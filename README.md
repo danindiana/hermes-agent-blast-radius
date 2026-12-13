@@ -524,7 +524,7 @@ directly in the container).
 
 ## Addendum: `qwen4:latest` 400K context wall, Ollama `serving_context_length` blindness, and true 1M GPU fit
 
-Full standalone write-up, forensic logs, Modelfile, upstream issue draft, and Hermes patch: **[`qwen4-400k-context-wall/README.md`](qwen4-400k-context-wall/README.md)**.
+Full standalone write-up, forensic logs, Modelfile, and Hermes patch: **[`qwen4-400k-context-wall/README.md`](qwen4-400k-context-wall/README.md)** — filed upstream as [NousResearch/hermes-agent#169436](https://github.com/NousResearch/hermes-agent/issues/169436) with companion PR [NousResearch/hermes-agent#169437](https://github.com/NousResearch/hermes-agent/pull/169437).
 
 During a long autonomous research session (`local-946ecf9c...`, 325+ messages), `qwen4:latest` (`qwen4exp`, 56.4B / 35B-A3B MoE, native GGUF context **1,048,576 tokens**) ran at 98–100% KV cache reuse for 89 API calls (`1–15s` prompt eval) and then slammed into a brick wall right past **411,537 tokens** — suddenly dropping backward to `395,808` tokens and burning **11.5 minutes (`695.4s`, `610.6s` cold prefill)** on Call #90, followed immediately by a drop to `227,725` tokens and a second **5.8-minute** cold prefill on Call #91.
 

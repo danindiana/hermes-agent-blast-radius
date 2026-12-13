@@ -299,7 +299,7 @@ git -C ~/.hermes/hermes-agent checkout -- agent/model_metadata.py tests/agent/te
 | [`ROOT_CAUSE_ANALYSIS.md`](ROOT_CAUSE_ANALYSIS.md) | Four-layer technical deep dive & exact MiB VRAM tables |
 | [`REMEDIATION_PLAN.md`](REMEDIATION_PLAN.md) | Ranked fix strategies (A1/A2/A3/B), Hermes fixes, and verification checklist |
 | [`REMEDIATION_EXECUTION_LOG.md`](REMEDIATION_EXECUTION_LOG.md) | Exact commands run, backup paths, live 1M verification output, and rollback steps |
-| [`UPSTREAM_ISSUE_DRAFT.md`](UPSTREAM_ISSUE_DRAFT.md) | Ready-to-file upstream bug report & patch proposal for `NousResearch/hermes-agent` |
+| [`UPSTREAM_ISSUE_DRAFT.md`](UPSTREAM_ISSUE_DRAFT.md) | Filed upstream as [NousResearch/hermes-agent#169436](https://github.com/NousResearch/hermes-agent/issues/169436) with PR [#169437](https://github.com/NousResearch/hermes-agent/pull/169437) |
 | [`modelfiles/Modelfile.qwen4-1m`](modelfiles/Modelfile.qwen4-1m) | Minimal 2-line Ollama Modelfile alias for true `1,048,576` context |
 | [`patches/hermes_ollama_serving_ctx.patch`](patches/hermes_ollama_serving_ctx.patch) | Surgical 13-line fix + 2 unit tests for `agent/model_metadata.py` |
 | [`../diagrams/19_addendum_qwen4_400k_context_wall/`](../diagrams/19_addendum_qwen4_400k_context_wall/) | 6 Graphviz `.dot` sources + CI-verified `.svg` and `.png` renders |

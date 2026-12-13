@@ -1,9 +1,10 @@
-# Upstream Issue Draft — `NousResearch/hermes-agent`
+# Upstream Issue & PR — `NousResearch/hermes-agent`
 
-**Proposed Title:**
-`[Bug]: Ollama /api/show parser ignores serving_context_length and fails with ValueError on scientific-notation num_ctx (e.g. 1.048576e+06)`
+- **Filed Issue:** https://github.com/NousResearch/hermes-agent/issues/169436
+- **Companion PR:** https://github.com/NousResearch/hermes-agent/pull/169437 (`danindiana:fix/ollama-serving-context-length` → `NousResearch:main`)
 
-**Proposed Labels:** `type/bug`, `comp/agent`
+**Title:**
+`[Bug]: Ollama /api/show parser ignores serving_context_length and fails on scientific-notation num_ctx (e.g. 1.048576e+06)`
 
 ---
 

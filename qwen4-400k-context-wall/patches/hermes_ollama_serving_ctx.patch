@@ -1,8 +1,31 @@
+commit 570f21dbb67e7e11de41899d200abbf42a168b8a
+Author: danindiana <danindiana@users.noreply.github.com>
+Date:   Sun Dec 13 14:17:09 2026 -0600
+
+    fix(ollama): honor serving_context_length and scientific-notation num_ctx
+    
+    Update _ollama_show_context() in agent/model_metadata.py to:
+    1. Read Ollama 0.40+'s top-level serving_context_length between Modelfile
+       parameters.num_ctx and GGUF model_info.*.context_length on local endpoints
+       (gguf_first=False).
+    2. Parse scientific-notation parameters.num_ctx values (e.g. 1.048576e+06)
+       via float() with math.isfinite() and integral checks instead of int().
+    
+    Fixes #169436
+
 diff --git a/agent/model_metadata.py b/agent/model_metadata.py
-index d5c2378ecb..50945d6a50 100644
+index aa679184..89d9d777 100644
 --- a/agent/model_metadata.py
 +++ b/agent/model_metadata.py
-@@ -576,21 +576,29 @@ def _longest_key_match(table: dict[str, int], model_lower: str) -> Optional[tupl
+@@ -9,6 +9,7 @@ import hashlib
+ import ipaddress
+ import json
+ import logging
++import math
+ import re
+ import time
+ from pathlib import Path
+@@ -576,21 +577,29 @@ def _longest_key_match(table: dict[str, int], model_lower: str) -> Optional[tupl
  
  def _ollama_show_context(data: dict[str, Any], *, gguf_first: bool, minimum: Optional[int] = None) -> Optional[int]:
      """Context length from an Ollama ``/api/show`` payload. ``parameters.num_ctx`` is the RUNTIME
@@ -20,13 +43,13 @@ index d5c2378ecb..50945d6a50 100644
 -                    yield int(parts[-1])
 -                except ValueError:
 +                    val = float(parts[-1])
-+                    if val > 0 and val == int(val):
++                    if math.isfinite(val) and val > 0 and val == int(val):
 +                        yield int(val)
 +                except (ValueError, OverflowError):
                      continue
 +    def _serving_ctx():
 +        val = data.get("serving_context_length")
-+        if isinstance(val, (int, float)) and not isinstance(val, bool) and val > 0:
++        if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val) and val > 0:
 +            yield int(val)
      def _gguf():
          for key, value in data.get("model_info", {}).items():
@@ -38,17 +61,17 @@ index d5c2378ecb..50945d6a50 100644
              if minimum is None or ctx >= minimum:
                  return ctx
 diff --git a/tests/agent/test_ollama_num_ctx.py b/tests/agent/test_ollama_num_ctx.py
-index 1f24cc05be..2a9ec86f27 100644
+index 1f24cc05..68dd458e 100644
 --- a/tests/agent/test_ollama_num_ctx.py
 +++ b/tests/agent/test_ollama_num_ctx.py
-@@ -64,6 +64,37 @@ class TestQueryOllamaNumCtx:
+@@ -64,6 +64,74 @@ class TestQueryOllamaNumCtx:
  
          assert result == 32768
  
 +    def test_parses_scientific_notation_num_ctx(self):
 +        """Ollama formats num_ctx >= 1e6 in scientific notation (e.g. 1.048576e+06)."""
 +        show_data = {
-+            "model_info": {"qwen4exp.context_length": 1048576},
++            "model_info": {"qwen4exp.context_length": 2097152},
 +            "parameters": "num_ctx 1.048576e+06\ntemperature 1",
 +        }
 +        mock_ctx, _ = _mock_httpx_client(show_data)
@@ -75,6 +98,43 @@ index 1f24cc05be..2a9ec86f27 100644
 +                result = query_ollama_num_ctx("qwen4:latest", "http://localhost:11434/v1")
 +
 +        assert result == 412000
++
++    def test_modelfile_num_ctx_beats_serving_context_length(self):
++        """Explicit Modelfile parameters.num_ctx still takes precedence over serving_context_length."""
++        show_data = {
++            "model_info": {"qwen4exp.context_length": 1048576},
++            "parameters": "num_ctx 262144\ntemperature 1",
++            "serving_context_length": 412000,
++        }
++        mock_ctx, _ = _mock_httpx_client(show_data)
++
++        with patch("agent.model_metadata.detect_local_server_type", return_value="ollama"):
++            import httpx
++            with patch.object(httpx, "Client", return_value=mock_ctx):
++                result = query_ollama_num_ctx("qwen4:256k", "http://localhost:11434/v1")
++
++        assert result == 262144
++
++    def test_hosted_gguf_first_ignores_serving_context_length_and_invalid_num_ctx(self):
++        """Hosted Ollama (gguf_first=True) keeps GGUF max, and non-finite/fractional num_ctx is ignored."""
++        from agent.model_metadata import _ollama_show_context
++
++        assert _ollama_show_context(
++            {
++                "model_info": {"qwen4exp.context_length": 1048576},
++                "parameters": "num_ctx inf\nnum_ctx 123.5\n",
++                "serving_context_length": 412000,
++            },
++            gguf_first=True,
++        ) == 1048576
++        assert _ollama_show_context(
++            {
++                "model_info": {"qwen4exp.context_length": 1048576},
++                "parameters": "num_ctx nan\nnum_ctx -4096\nnum_ctx 123.5\n",
++                "serving_context_length": 412000,
++            },
++            gguf_first=False,
++        ) == 412000
 +
  
  
