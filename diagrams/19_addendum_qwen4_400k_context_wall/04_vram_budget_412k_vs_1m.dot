@@ -1,0 +1,19 @@
+digraph VRAMBudget {
+  rankdir=LR;
+  bgcolor="#0a0e12"; fontname="Helvetica"; fontcolor="#dfe6ee"; labelloc="t"; fontsize=16;
+  node [style=filled, fontname="Helvetica", fontcolor="#dfe6ee", shape=box, penwidth=1.5, fillcolor="#1a1f26", color="#556070"];
+  edge [color="#556070", fontcolor="#ffa93a", fontname="Helvetica"];
+  label="Dual-GPU VRAM budget for qwen4 (RTX 4080 SUPER 16G + RTX 5070 12G + 188G RAM)";
+
+  hw [fillcolor="#152a3a", color="#39d0ff", label="Host Hardware\nCUDA0: RTX 4080 SUPER (15,926 MiB)\nCUDA1: RTX 5070 (11,772 MiB)\nUsable VRAM: ~25.0 GiB (after overhead)\nSystem RAM: 188 GiB (MoE overflow)"];
+
+  b412 [fillcolor="#3a2a0a", color="#ffa93a", label="BEFORE: 412K + q8_0 KV\nMain KV+Idx: 5.22 GiB (CUDA0+1)\nDraft MTP KV (f16): 0.98 GiB (CUDA1)\nTotal Context: 6.20 GiB\nGPU0 15.3G / GPU1 8.3G (~19 MoE GPU)\nWALL AT 412,160 TOKENS"];
+
+  b1m_q8 [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", label="OPTION: 1M + q8_0 KV\nMain KV+Idx: 13.28 GiB\nDraft MTP KV (f16): 2.50 GiB\nTotal Context: 15.78 GiB\nMin VRAM (0 MoE): ~23.9 GiB / 25.0 GiB\nTight on RTX 5070; ~2 MoE GPU"];
+
+  b1m_q4 [fillcolor="#0f2a20", color="#39ffb0", penwidth=2.5, label="APPLIED & VERIFIED: 1M + q4_0 KV\nMain KV+Idx: 7.03 GiB (5,760 + 1,440 MiB, CUDA0)\nDraft MTP KV (f16): 2.50 GiB (2,048 + 512 MiB, CUDA1)\nRecurrent GDN (f32): 71.5 MiB (CUDA0)\nTotal Context: 9.53 GiB (0 MiB CPU KV!)\nMEASURED: GPU0 14,331 MiB | GPU1 5,777 MiB\n8.5 GiB headroom across both GPUs"];
+
+  hw -> b412;
+  hw -> b1m_q8;
+  hw -> b1m_q4;
+}

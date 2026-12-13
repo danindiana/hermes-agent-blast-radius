@@ -1,0 +1,21 @@
+digraph ContextDisagreement {
+  rankdir=TB;
+  bgcolor="#0a0e12"; fontname="Helvetica"; fontcolor="#dfe6ee"; labelloc="t"; fontsize=16;
+  node [style=filled, fontname="Helvetica", fontcolor="#dfe6ee", shape=box, penwidth=1.5, fillcolor="#1a1f26", color="#556070"];
+  edge [color="#556070", fontcolor="#ffa93a", fontname="Helvetica"];
+  label="Three-way context window split-brain: 1M GGUF vs 412K Ollama vs 1M Hermes";
+
+  gguf [fillcolor="#152a3a", color="#39d0ff", label="qwen4:latest GGUF Metadata\nqwen4exp.context_length = 1,048,576\nModelfile: NO PARAMETER num_ctx"];
+  env [fillcolor="#3a2a0a", color="#ffa93a", label="systemd override.conf\nOLLAMA_CONTEXT_LENGTH=412000\nOLLAMA_KV_CACHE_TYPE=q8_0"];
+  ollama [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", label="Ollama 0.40.21 → llama-server\n-c 412000  (n_ctx_slot = 412,160)\n/api/show serving_context_length: 412000"];
+  hermes_probe [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", label="Hermes _ollama_show_context()\nIgnores serving_context_length\nFalls back to GGUF max = 1,048,576\nCaches 1,048,576 in context_length_cache.yaml"];
+  v1_gap [fillcolor="#3a2a0a", color="#ffa93a", label="CustomProfile → /v1/chat/completions\nSends extra_body.options.num_ctx\nOllama /v1 IGNORES options.num_ctx"];
+  wall [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", penwidth=2.5, label="SILENT WALL AT 412,160 TOKENS\nHermes sends full 412K+ history (compression off)\nOllama silently front-truncates after 15,767-tok system prompt"];
+
+  gguf -> ollama [label="no Modelfile num_ctx"];
+  env -> ollama [label="wins as default cap"];
+  ollama -> hermes_probe [label="/api/show JSON"];
+  hermes_probe -> v1_gap [label="believes window = 1M"];
+  v1_gap -> wall [label="request > 412,160"];
+  ollama -> wall [label="hard slot cap 412,160"];
+}

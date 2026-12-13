@@ -1,0 +1,2 @@
+FROM qwen4:latest
+PARAMETER num_ctx 1048576

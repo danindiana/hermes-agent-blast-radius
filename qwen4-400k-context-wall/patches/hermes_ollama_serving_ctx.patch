@@ -1,0 +1,81 @@
+diff --git a/agent/model_metadata.py b/agent/model_metadata.py
+index d5c2378ecb..50945d6a50 100644
+--- a/agent/model_metadata.py
++++ b/agent/model_metadata.py
+@@ -576,21 +576,29 @@ def _longest_key_match(table: dict[str, int], model_lower: str) -> Optional[tupl
+ 
+ def _ollama_show_context(data: dict[str, Any], *, gguf_first: bool, minimum: Optional[int] = None) -> Optional[int]:
+     """Context length from an Ollama ``/api/show`` payload. ``parameters.num_ctx`` is the RUNTIME
+-    window (Modelfile override), ``model_info.*.context_length`` the GGUF training max. Local users
+-    control num_ctx (prefer it); hosted operators may cap it arbitrarily (``gguf_first``)."""
++    window (Modelfile override), ``serving_context_length`` is Ollama's effective served window
++    (incorporating ``OLLAMA_CONTEXT_LENGTH``), and ``model_info.*.context_length`` is the GGUF
++    training max. Local users control num_ctx/serving window (prefer them); hosted operators may
++    cap them arbitrarily (``gguf_first``)."""
+     def _num_ctx():
+         for line in data.get("parameters", "").split("\n"):
+             parts = line.strip().split()
+             if "num_ctx" in line and len(parts) >= 2:
+                 try:
+-                    yield int(parts[-1])
+-                except ValueError:
++                    val = float(parts[-1])
++                    if val > 0 and val == int(val):
++                        yield int(val)
++                except (ValueError, OverflowError):
+                     continue
++    def _serving_ctx():
++        val = data.get("serving_context_length")
++        if isinstance(val, (int, float)) and not isinstance(val, bool) and val > 0:
++            yield int(val)
+     def _gguf():
+         for key, value in data.get("model_info", {}).items():
+             if "context_length" in key and isinstance(value, (int, float)):
+                 yield int(value)
+-    for reader in ((_gguf, _num_ctx) if gguf_first else (_num_ctx, _gguf)):
++    for reader in ((_gguf, _num_ctx) if gguf_first else (_num_ctx, _serving_ctx, _gguf)):
+         for ctx in reader():
+             if minimum is None or ctx >= minimum:
+                 return ctx
+diff --git a/tests/agent/test_ollama_num_ctx.py b/tests/agent/test_ollama_num_ctx.py
+index 1f24cc05be..2a9ec86f27 100644
+--- a/tests/agent/test_ollama_num_ctx.py
++++ b/tests/agent/test_ollama_num_ctx.py
+@@ -64,6 +64,37 @@ class TestQueryOllamaNumCtx:
+ 
+         assert result == 32768
+ 
++    def test_parses_scientific_notation_num_ctx(self):
++        """Ollama formats num_ctx >= 1e6 in scientific notation (e.g. 1.048576e+06)."""
++        show_data = {
++            "model_info": {"qwen4exp.context_length": 1048576},
++            "parameters": "num_ctx 1.048576e+06\ntemperature 1",
++        }
++        mock_ctx, _ = _mock_httpx_client(show_data)
++
++        with patch("agent.model_metadata.detect_local_server_type", return_value="ollama"):
++            import httpx
++            with patch.object(httpx, "Client", return_value=mock_ctx):
++                result = query_ollama_num_ctx("qwen4:1m", "http://localhost:11434/v1")
++
++        assert result == 1048576
++
++    def test_prefers_serving_context_length_over_gguf_max(self):
++        """When no Modelfile num_ctx is set, Ollama 0.40+ serving_context_length reflects OLLAMA_CONTEXT_LENGTH."""
++        show_data = {
++            "model_info": {"qwen4exp.context_length": 1048576},
++            "parameters": "temperature 1",
++            "serving_context_length": 412000,
++        }
++        mock_ctx, _ = _mock_httpx_client(show_data)
++
++        with patch("agent.model_metadata.detect_local_server_type", return_value="ollama"):
++            import httpx
++            with patch.object(httpx, "Client", return_value=mock_ctx):
++                result = query_ollama_num_ctx("qwen4:latest", "http://localhost:11434/v1")
++
++        assert result == 412000
++
+ 
+ 
+ 

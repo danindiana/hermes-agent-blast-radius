@@ -1,0 +1,16 @@
+digraph WallCascade {
+  rankdir=TB;
+  bgcolor="#0a0e12"; fontname="Helvetica"; fontcolor="#dfe6ee"; labelloc="t"; fontsize=16;
+  node [style=filled, fontname="Helvetica", fontcolor="#dfe6ee", shape=box, penwidth=1.5, fillcolor="#1a1f26", color="#556070"];
+  edge [color="#556070", fontcolor="#ffa93a", fontname="Helvetica"];
+  label="Live forensic cascade: Calls #89 → #90 → #91 (2026-12-13 13:46–14:04 CST)";
+
+  c89 [fillcolor="#0f2a20", color="#39ffb0", label="13:46:29  API Call #89 (task 175781)\nin = 404,934 | out = 6,603 | total = 411,537\nKV cache hit = 99% | prompt eval = 7.3s\n(623 tokens below n_ctx_slot = 412,160)"];
+  tool [fillcolor="#152a3a", color="#39d0ff", label="13:46:30  terminal tool output\n+1,750 chars (~550+ tokens) + framing\nTotal prompt crosses 412,160"];
+  trunc [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", label="13:46:31  API Call #90 (task 178704) — WALL HIT\nOllama drops oldest messages after 15,767-tok system prompt\nPrompt shrinks ~412.2K → 395,808 (drops _compressed_summary!)\nLCP similarity collapses: 99% → 4.0% (15,767 / 395,808)"];
+  cache_miss [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", label="Hybrid GDN Checkpoint Miss + RAM Cache Overflow\nAll 32 checkpoints in [363K..404K] > 15,767 → all erased\nRAM prompt save 8,668.7 MiB > 8,192 MiB limit → skipped\nCold re-prefill 0 → 395,808 tok = 610.6s (10m10s) | total = 695.4s"];
+  maxturns [fillcolor="#3a2a0a", color="#ffa93a", label="13:58:05  agent.max_turns: 90 Exhausted\nturn_finalizer.py → handle_max_iterations()\nAppends new user summary nudge"];
+  strip [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", label="13:58:06  Call #91 Summary (task 180351)\nQwen4 renderer strips 586,643 chars (~170K-190K tok) of <think>\nPrompt drops 397,853 → 227,725 (LCP = 6.9%)\nSecond cold re-prefill: ~346s (5m46s)"];
+
+  c89 -> tool -> trunc -> cache_miss -> maxturns -> strip;
+}

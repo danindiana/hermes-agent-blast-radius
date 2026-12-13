@@ -1,0 +1,23 @@
+digraph MetadataFix {
+  rankdir=TB;
+  bgcolor="#0a0e12"; fontname="Helvetica"; fontcolor="#dfe6ee"; labelloc="t"; fontsize=16;
+  node [style=filled, fontname="Helvetica", fontcolor="#dfe6ee", shape=box, penwidth=1.5, fillcolor="#1a1f26", color="#556070"];
+  edge [color="#556070", fontcolor="#ffa93a", fontname="Helvetica"];
+  label="Two bugs in Hermes agent/model_metadata.py:_ollama_show_context() and the fix";
+
+  payload [fillcolor="#152a3a", color="#39d0ff", label="Ollama 0.40+ /api/show Response\nCase A (qwen4:latest): parameters=(no num_ctx), serving_context_length=412000, model_info=1048576\nCase B (qwen4:1m): parameters='num_ctx 1.048576e+06', serving_context_length=1048576, model_info=1048576"];
+
+  bug1 [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", label="BUG 1 (Before): serving_context_length ignored\nReaders: (_num_ctx, _gguf)\nCase A skipped missing num_ctx → returned GGUF 1,048,576\ninstead of Ollama's actual 412,000 served cap"];
+
+  bug2 [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", label="BUG 2 (Before): int('1.048576e+06') raises ValueError\nOllama formats num_ctx >= 1e6 in scientific notation\nCase B failed int(parts[-1]) and silently skipped Modelfile num_ctx"];
+
+  fix [fillcolor="#0f2a20", color="#39ffb0", penwidth=2.5, label="FIXED _ollama_show_context() (13-line surgical patch)\n1. _num_ctx(): float(parts[-1]) → int(val) if val > 0 and val == int(val)\n2. _serving_ctx(): reads top-level data['serving_context_length']\n3. Local order: (_num_ctx, _serving_ctx, _gguf) | Hosted: (_gguf, _num_ctx)"];
+
+  out [fillcolor="#0f2a20", color="#39ffb0", label="Verified Live Results (Hermes Python 3.14)\nqwen4:latest → 412,000  (matches Ollama -c 412000)\nqwen4:1m     → 1,048,576 (matches Ollama -c 1048576)"];
+
+  payload -> bug1 [label="Case A (before)"];
+  payload -> bug2 [label="Case B (before)"];
+  bug1 -> fix [style=dashed];
+  bug2 -> fix [style=dashed];
+  fix -> out;
+}

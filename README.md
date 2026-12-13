@@ -522,6 +522,31 @@ directly in the container).
 **Rollback:** restore the previous `config.yaml` and egress script, restart the Hermes gateway user unit
 (it caches the image/args and otherwise recreates the old container), remove the container.
 
+## Addendum: `qwen4:latest` 400K context wall, Ollama `serving_context_length` blindness, and true 1M GPU fit
+
+Full standalone write-up, forensic logs, Modelfile, upstream issue draft, and Hermes patch: **[`qwen4-400k-context-wall/README.md`](qwen4-400k-context-wall/README.md)**.
+
+During a long autonomous research session (`local-946ecf9c...`, 325+ messages), `qwen4:latest` (`qwen4exp`, 56.4B / 35B-A3B MoE, native GGUF context **1,048,576 tokens**) ran at 98–100% KV cache reuse for 89 API calls (`1–15s` prompt eval) and then slammed into a brick wall right past **411,537 tokens** — suddenly dropping backward to `395,808` tokens and burning **11.5 minutes (`695.4s`, `610.6s` cold prefill)** on Call #90, followed immediately by a drop to `227,725` tokens and a second **5.8-minute** cold prefill on Call #91.
+
+**Four layers interacted to create the wall:**
+
+1. **Ollama systemd cap (`OLLAMA_CONTEXT_LENGTH=412000`):** `/etc/systemd/system/ollama.service.d/override.conf` capped default context to `412,000` (`n_ctx_slot = 412,160`). Because `qwen4:latest` had no `PARAMETER num_ctx`, Ollama started `llama-server -c 412000` and reported `"serving_context_length": 412000` on `/api/show`.
+2. **Two bugs in Hermes `agent/model_metadata.py:_ollama_show_context()` (plus `/v1` `num_ctx` ignore):**
+   - Hermes ignored Ollama 0.40+'s `serving_context_length` field completely and fell back to the GGUF training max (`1,048,576`), while Ollama's OpenAI-compatible `/v1/chat/completions` ignored Hermes's `extra_body.options.num_ctx`.
+   - When we created `qwen4:1m` with `PARAMETER num_ctx 1048576`, Ollama serialized it in scientific notation (`num_ctx 1.048576e+06`), which made Hermes's `int(parts[-1])` raise `ValueError` and skip the Modelfile `num_ctx` line.
+3. **Hybrid recurrent GDN checkpoint trap:** Crossing `412,160` caused Ollama to front-truncate messages right after the `15,767`-token system prompt. Because `qwen4exp` has 31 recurrent GDN layers whose state cannot be sliced mid-sequence, and all 32 rolling checkpoints had slid to `[363,339..404,930]`, `llama-server` erased every checkpoint and re-prefilled all `395,808` tokens from token 0 (and would repeat that 10-minute stall on every subsequent turn > 412K). Meanwhile `agent.max_turns: 90` fired at Call #90, appending a user nudge that caused Ollama's `qwen4` renderer to strip `586,643` chars of prior `<think>` reasoning (`397,853 → 227,725`) and trigger a second cold prefill.
+4. **Dual-GPU VRAM fit (`q8_0` vs `q4_0`):** At 1,048,576 tokens, `q8_0` main KV + sparse indexer + `f16` draft MTP KV needs `15.78 GiB` (`~23.9 / 25.0 GiB` usable VRAM before MoE layers — tight on the RTX 5070). Switching `OLLAMA_KV_CACHE_TYPE=q4_0` cuts main KV + indexer by `18/34` (`13.28 → 7.03 GiB`), totaling `9.53 GiB` for full 1M context.
+
+![context disagreement](diagrams/19_addendum_qwen4_400k_context_wall/01_context_window_disagreement.svg)
+![wall cascade](diagrams/19_addendum_qwen4_400k_context_wall/02_wall_cascade_timeline.svg)
+![hybrid checkpoint trap](diagrams/19_addendum_qwen4_400k_context_wall/03_hybrid_gdn_checkpoint_trap.svg)
+![vram budget](diagrams/19_addendum_qwen4_400k_context_wall/04_vram_budget_412k_vs_1m.svg)
+![metadata fix](diagrams/19_addendum_qwen4_400k_context_wall/05_hermes_metadata_bugs_and_fix.svg)
+
+**Applied & verified live (2026-12-13):** created per-model alias `qwen4:1m` (`PARAMETER num_ctx 1048576`), switched Ollama KV cache to `q4_0`, patched `_ollama_show_context()` (13 lines + 2 unit tests in [`qwen4-400k-context-wall/patches/hermes_ollama_serving_ctx.patch`](qwen4-400k-context-wall/patches/hermes_ollama_serving_ctx.patch)), removed the stale `model.context_length: 262144` pin, raised `agent.max_turns` to `200`, and cleared stale probe caches. Live load verified `n_ctx = 1,048,576` with **0 MiB CPU KV spill** (`GPU0 RTX 4080 SUPER: 14,331 / 16,376 MiB`, `GPU1 RTX 5070: 5,777 / 12,227 MiB`) and live Hermes probes returning `412,000` for `qwen4:latest` and `1,048,576` for `qwen4:1m`.
+
+![live verification](diagrams/19_addendum_qwen4_400k_context_wall/06_live_verification_after_fix.svg)
+
 ## How to apply this yourself
 
 See [`diagrams/11_howto_setup`](diagrams/11_howto_setup.svg) for the full flow. Short version:
@@ -590,6 +615,14 @@ diagrams/
     03_egress_policy.{dot,svg,png}
     04_tradeoff_ledger.{dot,svg,png}
     05_verification.{dot,svg,png}
+  19_addendum_qwen4_400k_context_wall/
+    01_context_window_disagreement.{dot,svg,png}
+    02_wall_cascade_timeline.{dot,svg,png}
+    03_hybrid_gdn_checkpoint_trap.{dot,svg,png}
+    04_vram_budget_412k_vs_1m.{dot,svg,png}
+    05_hermes_metadata_bugs_and_fix.{dot,svg,png}
+    06_live_verification_after_fix.{dot,svg,png}
+qwen4-400k-context-wall/             # full 400K->1M context wall write-up, Modelfile, Hermes patch, upstream issue draft
 docker/hermes-sandbox-nettools/      # raw-socket network tools: image, seccomp copy, egress script, config
 docker/hermes-sandbox-seccomp/       # profile, builder, workload, negative tests, evidence
 docker/hermes-sandbox-graphviz/Dockerfile   # the validated derived-image recipe (Graphviz example)

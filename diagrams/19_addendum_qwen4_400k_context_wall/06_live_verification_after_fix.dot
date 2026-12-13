@@ -1,0 +1,17 @@
+digraph LiveVerification {
+  rankdir=TB;
+  bgcolor="#0a0e12"; fontname="Helvetica"; fontcolor="#dfe6ee"; labelloc="t"; fontsize=16;
+  node [style=filled, fontname="Helvetica", fontcolor="#dfe6ee", shape=box, penwidth=1.5, fillcolor="#1a1f26", color="#556070"];
+  edge [color="#556070", fontcolor="#ffa93a", fontname="Helvetica"];
+  label="Live verification after remediation (2026-12-13 14:08–14:09 CST)";
+
+  o1 [fillcolor="#0f2a20", color="#39ffb0", label="Ollama Service & qwen4:1m\nOLLAMA_KV_CACHE_TYPE=q4_0\nModelfile: FROM qwen4:latest + PARAMETER num_ctx 1048576\nllama-server: -c 1048576, n_ctx_seq = 1048576 (0 warnings)"];
+
+  gpu [fillcolor="#0f2a20", color="#39ffb0", label="GPU VRAM & KV Placement (nvidia-smi + journalctl)\n42/42 layers offloaded | 0 MiB CPU KV spill\nGPU0 RTX 4080 SUPER: 14,331 / 16,376 MiB (46°C)\nGPU1 RTX 5070:        5,777 / 12,227 MiB (43°C)"];
+
+  h1 [fillcolor="#0f2a20", color="#39ffb0", label="Hermes Metadata & Config Verified\nquery_ollama_num_ctx('qwen4:latest') = 412,000\nquery_ollama_num_ctx('qwen4:1m')     = 1,048,576\nconfig.yaml: context_length pin removed, max_turns = 200\n49 unit tests passed (+2 new tests in test_ollama_num_ctx.py)"];
+
+  sess [fillcolor="#152a3a", color="#39d0ff", label="Active Session Preserved (state.db)\nlocal-946ecf9c... intact (327 messages)\nResume: hermes gateway restart → /model qwen4:1m\n(also cancels stale pre-patch bg-review retry thread)"];
+
+  o1 -> gpu -> h1 -> sess;
+}

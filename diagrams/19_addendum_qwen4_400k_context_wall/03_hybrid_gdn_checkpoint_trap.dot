@@ -1,0 +1,23 @@
+digraph HybridCheckpointTrap {
+  rankdir=LR;
+  bgcolor="#0a0e12"; fontname="Helvetica"; fontcolor="#dfe6ee"; labelloc="t"; fontsize=16;
+  node [style=filled, fontname="Helvetica", fontcolor="#dfe6ee", shape=box, penwidth=1.5, fillcolor="#1a1f26", color="#556070"];
+  edge [color="#556070", fontcolor="#ffa93a", fontname="Helvetica"];
+  label="Why qwen4exp (31 GDN recurrent + 10 full-attn) turns front-truncation into a 10m loop";
+
+  arch [fillcolor="#152a3a", color="#39d0ff", label="qwen4exp Hybrid Architecture\n41 blocks: 31 recurrent GDN + 10 full attention\nRecurrent state: 71.5 MiB f32 (O(1) size)\nCannot slice recurrent state mid-sequence"];
+  ckpt [fillcolor="#1a1f26", label="llama-server Checkpoints\nMax 32 checkpoints (min spacing 8,192)\nBy Call #89 all 32 slid to [363,339..404,930]\nNone retained <= 15,767"];
+  mut [fillcolor="#3a2a0a", color="#ffa93a", label="Ollama Front-Truncation\nExcises oldest messages at pos 15,767\n(immediately after system prompt)\nLongest Common Prefix = 15,767"];
+  rew [shape=diamond, fillcolor="#3a2a0a", color="#ffa93a", label="Any checkpoint\n<= 15,767?"];
+  cold [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", penwidth=2.5, label="FORCED COLD RE-PREFILL\nErases all checkpoints\nRe-evaluates 0 → 395,808 tok\n610.6s at 648 tok/s"];
+  loop [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", label="Next Turn Repeats!\nHermes still holds 412K+ history\nOllama truncates at 15,767 again\n10m stall on EVERY turn + amnesia"];
+  fast [fillcolor="#0f2a20", color="#39ffb0", label="Append-only prefix (n_ctx = 1M)\nLCP = 98–100% (>= latest ckpt)\nRestores checkpoint in <50ms\nPrompt eval = 1–15s"];
+
+  arch -> ckpt;
+  ckpt -> rew;
+  mut -> rew;
+  rew -> cold [label="NO (all > 363K)"];
+  cold -> loop;
+  loop -> mut [style=dashed, label="every turn > 412K"];
+  rew -> fast [label="YES (when n_ctx >= prompt)"];
+}
