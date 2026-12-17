@@ -4,18 +4,20 @@ on:
   push:
     paths:
       - "diagrams/**"
+      - ".github/workflows/verify-diagrams.yml"
   pull_request:
     paths:
       - "diagrams/**"
+      - ".github/workflows/verify-diagrams.yml"
 
 jobs:
   render-and-diff:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
       - name: Install Graphviz
-        run: sudo apt-get update && sudo apt-get install -y graphviz
+        run: sudo apt-get update && sudo apt-get install -y graphviz=2.42.2-9ubuntu0.1
 
       - name: Re-render every .dot and diff against the committed SVG
         run: |
