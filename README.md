@@ -591,6 +591,20 @@ After `nvidia-container-toolkit` upgraded (`1.20.2-1 -> 1.20.3-1` on `2026-12-16
 ![legacy vs CDI tradeoffs](diagrams/22_addendum_nvidia_cdi_bpf_sandbox_fix/02_legacy_vs_cdi_tradeoffs.svg)
 ![CDI lifecycle and verification](diagrams/22_addendum_nvidia_cdi_bpf_sandbox_fix/03_cdi_lifecycle_and_verification.svg)
 
+## Addendum: Empirical Ollama `0.40.21` + `qwen4:1m` Throughput Tuning (`+77%` 98K Prefill)
+
+Full standalone write-up, systemd units, and A/B benchmark log: **[`ollama-qwen4-throughput-tuning/README.md`](ollama-qwen4-throughput-tuning/README.md)**.
+
+Telemetry on `qwen4:1m` (`58%` CPU / `42%` GPU, `1,048,576` context) showed both GPUs mostly idle (`26%` on RTX 4080 SUPER, `8%` on RTX 5070 with `~4.8–5.7 GiB` unused VRAM) while `39/41` MoE layers streamed across `3600 MT/s` DDR5 through `113` un-repacked `mmap` buffers under `powersave` CPU governor. Empirical A/B benchmarking across 6 configurations yielded:
+
+- **Winners applied & persisted:** `LLAMA_ARG_LOAD_MODE=none` (Zen 4 AVX-512 repacking), `LLAMA_ARG_MMPROJ_OFFLOAD=0` (`+1.13 GiB` freed on `CUDA0`), `LLAMA_ARG_FIT_TARGET=800,512` (removing dead `OLLAMA_NUM_GPU=2` and stacked `OLLAMA_GPU_OVERHEAD`), `LLAMA_ARG_THREADS=12` / `LLAMA_ARG_THREADS_BATCH=16` (`+4.0%` TG vs 16T on dual-CCD 7950X3D), and persistent `performance` CPU governor/EPP (`cpu-performance-epp.service`).
+- **Measured gain:** Real `97,942`-token Hermes prefill jumped from **`~445 tok/s -> 794.8 tok/s` (`+77%`, cutting prefill from `~220s -> 123.2s`)**; short `1,272`-token prefill rose **`502.1 -> 705.4 tok/s` (`+40.5%`)**, and TG reached **`47.55 tok/s`** while preserving `~800–890 MiB` desktop VRAM headroom.
+- **Rejected after A/B testing:** `LLAMA_ARG_MOE_CACHE_MIB` (allocated on `CUDA0` instead of idle `CUDA1`, evicting 16 dense layers and cutting TG to `31–36 tok/s`) and `LLAMA_ARG_OVERRIDE_TENSOR=...=CUDA1` (parsed before dynamic CUDA backend registration).
+
+![bottleneck anatomy](diagrams/23_addendum_ollama_qwen4_throughput_tuning/01_bottleneck_anatomy.svg)
+![A/B benchmark results](diagrams/23_addendum_ollama_qwen4_throughput_tuning/02_ab_benchmark_results.svg)
+![final config and DDR5 headroom](diagrams/23_addendum_ollama_qwen4_throughput_tuning/03_final_config_and_ddr5_headroom.svg)
+
 ## How to apply this yourself
 
 See [`diagrams/11_howto_setup`](diagrams/11_howto_setup.svg) for the full flow. Short version:
@@ -679,10 +693,15 @@ diagrams/
     01_exit_125_ebpf_failure.{dot,svg,png}
     02_legacy_vs_cdi_tradeoffs.{dot,svg,png}
     03_cdi_lifecycle_and_verification.{dot,svg,png}
+  23_addendum_ollama_qwen4_throughput_tuning/
+    01_bottleneck_anatomy.{dot,svg,png}
+    02_ab_benchmark_results.{dot,svg,png}
+    03_final_config_and_ddr5_headroom.{dot,svg,png}
 qwen4-400k-context-wall/             # full 400K->1M context wall write-up, Modelfile, Hermes patch, upstream issue/PR
 qwen4-1m-live-switchover/            # live switchover gotchas, /model picker UX, 429K breakthrough past 412K wall, watchdog math
 antigravity-gemini-goal-judge/       # native Hermes model-provider plugin for agy (Google Gemini 4) + /goal judge cutover & verification
 nvidia-cdi-bpf-sandbox-fix/          # Docker exit 125 (nvidia-container-cli eBPF / bpf_jit_harden=2) RCA & native NVIDIA CDI fix
+ollama-qwen4-throughput-tuning/      # empirical Ollama 0.40.21 + qwen4:1m A/B tuning (+77% 98K prefill), override.conf, cpu-performance-epp.service
 docker/hermes-sandbox-nettools/      # raw-socket network tools: image, seccomp copy, egress script, config
 docker/hermes-sandbox-seccomp/       # profile, builder, workload, negative tests, evidence
 docker/hermes-sandbox-graphviz/Dockerfile   # the validated derived-image recipe (Graphviz example)

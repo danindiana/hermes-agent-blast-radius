@@ -1,0 +1,10 @@
+[Unit]
+Description=Set amd-pstate-epp CPU governor and EPP to performance
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > "$g"; done; for e in /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference; do [ -w "$e" ] && echo performance > "$e" || true; done'
+
+[Install]
+WantedBy=multi-user.target

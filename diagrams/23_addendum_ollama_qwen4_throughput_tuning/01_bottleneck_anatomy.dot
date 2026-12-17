@@ -1,0 +1,19 @@
+digraph BottleneckAnatomy {
+  rankdir=TB;
+  bgcolor="#0a0e12"; fontname="Helvetica"; fontcolor="#dfe6ee"; labelloc="t"; fontsize=16;
+  node [style=filled, fontname="Helvetica", fontcolor="#dfe6ee", shape=box, penwidth=1.5, fillcolor="#1a1f26", color="#556070"];
+  edge [color="#556070", fontcolor="#ffa93a", fontname="Helvetica"];
+  label="Baseline qwen4:1m Bottleneck Anatomy on calisota (58% CPU / 42% GPU)";
+
+  gpu0 [fillcolor="#152a3a", color="#39d0ff", label="GPU 0: RTX 4080 SUPER (16 GB, PCIe 4.0 x16)\n15,491 / 16,376 MiB (94.6% VRAM) | Only 26% GPU util (69 W)\n40 dense layers (2.3 GiB) + KV (7.27 GiB) + compute (4.07 GiB)\n+ 1.13 GiB unused CLIP vision mmproj"];
+
+  gpu1 [fillcolor="#3a2a0a", color="#ffa93a", label="GPU 1: RTX 5070 (12 GB, PCIe 4.0 x4)\n6,262 / 12,227 MiB (51% VRAM) | Only 8% GPU util (44 W)\nLayer 39 (full attention) hit 11,552 MiB cliff -> dropped to 2 layers\nLeaves ~4.8-5.7 GiB of 672 GB/s GDDR7 idle"];
+
+  cpu [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", penwidth=2.5, label="Primary Bottleneck: CPU MoE Path (39/41 Layers = 30.8 GiB)\n1. 4x48 GB DDR5-5600 clocked at 3600 MT/s (57.6 GB/s peak)\n2. 113 CPU_Mapped tensors via mmap -> AVX-512 CPU_REPACK disabled\n3. amd-pstate-epp powersave / balance_performance (81% scaling MHz)\n4. 16 threads across both 7950X3D CCDs (sync contention on tg=1)"];
+
+  perf [fillcolor="#1a1f26", color="#ffa93a", label="Baseline Measured Throughput\nShort PP (1,272 tok): 502.1 tok/s | Real 98K PP: ~445 tok/s\nDecode TG: 47.08 tok/s (short) / ~41.7 tok/s (98K)"];
+
+  gpu0 -> cpu [label="waiting on CPU MoE"];
+  gpu1 -> cpu [label="waiting on CPU MoE"];
+  cpu -> perf;
+}

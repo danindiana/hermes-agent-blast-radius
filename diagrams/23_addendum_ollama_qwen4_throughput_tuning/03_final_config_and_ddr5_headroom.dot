@@ -1,0 +1,16 @@
+digraph FinalConfigAndHeadroom {
+  rankdir=TB;
+  bgcolor="#0a0e12"; fontname="Helvetica"; fontcolor="#dfe6ee"; labelloc="t"; fontsize=16;
+  node [style=filled, fontname="Helvetica", fontcolor="#dfe6ee", shape=box, penwidth=1.5, fillcolor="#1a1f26", color="#556070"];
+  edge [color="#556070", fontcolor="#ffa93a", fontname="Helvetica"];
+  label="Applied Software Tuning Stack & Remaining Hardware Headroom";
+
+  applied [fillcolor="#0f2a20", color="#39ffb0", penwidth=2.5, label="Applied & Persisted Software Stack (calisota, 2026-12-17)\n1. cpu-performance-epp.service -> performance governor + EPP on all 32 CPUs\n2. LLAMA_ARG_LOAD_MODE=none -> AVX-512 CPU repacking (113 mmap -> RAM)\n3. LLAMA_ARG_MMPROJ_OFFLOAD=0 -> frees 1.13 GiB on RTX 4080 SUPER\n4. LLAMA_ARG_FIT_TARGET=800,512 -> removes stacked OLLAMA_GPU_OVERHEAD\n5. LLAMA_ARG_THREADS=12 / THREADS_BATCH=16 -> optimal dual-CCD 7950X3D split\nResult: 98K Prefill ~445 -> 794.8 tok/s (+77%) | 1.2K PP 502 -> 705.4 tok/s (+40.5%)"];
+
+  next1 [fillcolor="#152a3a", color="#39d0ff", label="Next High-ROI Lever #1 (BIOS): DDR5 3600 -> 4800-5200 MT/s\n4x48 GB Crucial DDR5-5600 currently at 3600 MT/s JEDEC fallback\n+33% to +44% RAM bandwidth -> projected ~60-68+ tok/s TG at 1M ctx"];
+
+  next2 [fillcolor="#152a3a", color="#39d0ff", label="Next High-ROI Lever #2 (Workload): Right-Size Context\nqwen4:512k / 256k saves 4.9-7.4 GiB KV -> moves 10-16 more MoE layers\nonto GPU (projected ~85-110+ tok/s TG when <500K context)"];
+
+  applied -> next1 [style=dashed, label="hardware lever"];
+  applied -> next2 [style=dashed, label="session lever"];
+}

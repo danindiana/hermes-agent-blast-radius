@@ -1,0 +1,25 @@
+digraph AbBenchmarkResults {
+  rankdir=TB;
+  bgcolor="#0a0e12"; fontname="Helvetica"; fontcolor="#dfe6ee"; labelloc="t"; fontsize=16;
+  node [style=filled, fontname="Helvetica", fontcolor="#dfe6ee", shape=box, penwidth=1.5, fillcolor="#1a1f26", color="#556070"];
+  edge [color="#556070", fontcolor="#ffa93a", fontname="Helvetica"];
+  label="Empirical A/B Benchmark Progression on qwen4:1m (1M Context, 2026-12-17)";
+
+  base [fillcolor="#1a1f26", color="#556070", label="Baseline (mmap + GPU mmproj + powersave + 16T)\nPP: 502.1 tok/s (98K: ~445)  |  TG: 47.08 tok/s\nCUDA0: 15,491 / 885 MiB free"];
+
+  s1 [fillcolor="#152a3a", color="#39d0ff", label="Stage 1: load-mode=none + mmproj-offload=0 + FIT=1024,512 + perf EPP\nPP: 689.3 tok/s (+37.3%)  |  TG: 45.89 tok/s\nCUDA0: 14,597 / 1,331 MiB free (+450 MiB headroom)"];
+
+  rej1 [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", label="Stage 2A/2C REJECTED: LLAMA_ARG_MOE_CACHE_MIB (4096 / 3072)\nAllocated cache on CUDA0 (not idle CUDA1) -> evicted 16 dense layers!\nPP fell to 494-533 tok/s  |  TG regressed to 31.2-36.5 tok/s"];
+
+  rej2 [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", label="Stage 2B REJECTED: LLAMA_ARG_OVERRIDE_TENSOR=...=CUDA1\nOllama dynamic llama-server parses env before CUDA backend loads\nExit 1: 'unknown buffer type (Available: CPU)'"];
+
+  s2e [fillcolor="#152a3a", color="#39d0ff", label="Stage 2E: FIT=800,512 + load-mode=none + mmproj=0 + 16T\nShort PP: 701.1 tok/s (+39.6%)  |  Live 98K PP: 794.8 tok/s (+77%!)\nTG: 45.74 tok/s  |  CUDA0: 15,038 / 890 MiB free"];
+
+  s2d [fillcolor="#0f2a20", color="#39ffb0", penwidth=2.5, label="Stage 2D WINNER (Persisted): Stage 2E + THREADS=12 / THREADS_BATCH=16\nShort PP: 705.4 tok/s (+40.5%)  |  TG: 47.55 tok/s (+4.0% vs 16T)\nCUDA0: 15,148 / 779 MiB free  |  Zero OOM, zero core edits"];
+
+  base -> s1;
+  s1 -> rej1 [style=dashed, label="tested & dropped"];
+  s1 -> rej2 [style=dashed, label="tested & dropped"];
+  s1 -> s2e [color="#39d0ff", label="tighter FIT_TARGET"];
+  s2e -> s2d [color="#39ffb0", label="12T decode / 16T batch"];
+}
