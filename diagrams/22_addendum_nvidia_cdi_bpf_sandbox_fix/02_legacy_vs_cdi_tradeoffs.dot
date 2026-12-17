@@ -1,0 +1,19 @@
+digraph LegacyVsCdiTradeoffs {
+  rankdir=TB;
+  bgcolor="#0a0e12"; fontname="Helvetica"; fontcolor="#dfe6ee"; labelloc="t"; fontsize=16;
+  node [style=filled, fontname="Helvetica", fontcolor="#dfe6ee", shape=box, penwidth=1.5, fillcolor="#1a1f26", color="#556070"];
+  edge [color="#556070", fontcolor="#ffa93a", fontname="Helvetica"];
+  label="Fix Options Compared: Why Native NVIDIA CDI Beat Both Workarounds";
+
+  prob [fillcolor="#152a3a", color="#39d0ff", label="Problem: Legacy --gpus=all Fails Under bpf_jit_harden=2 on Cgroup v2"];
+
+  opt1 [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", label="Option 1 (Rejected): Lower sysctl\nnet.core.bpf_jit_harden = 1\n- Weakens host kernel JIT hardening\n- Leaves legacy hook in place"];
+
+  opt2 [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", label="Option 2 (Rejected): Disable Cgroups\nno-cgroups = true in config.toml\n- Drops cgroup device isolation\n- Requires dockerd restart (disrupts 6 containers)"];
+
+  opt3 [fillcolor="#0f2a20", color="#39ffb0", penwidth=2.5, label="Option 3 (SELECTED): Native NVIDIA CDI\n--device=nvidia.com/gpu=all in config.yaml\n+ Keeps net.core.bpf_jit_harden = 2\n+ Keeps full cgroup v2 device rules (built by runc)\n+ Zero dockerd restart (all 6 containers stay up)\n+ Replaces 6 legacy flags with 1 clean flag"];
+
+  prob -> opt1 [label="weakens kernel"];
+  prob -> opt2 [label="weakens isolation"];
+  prob -> opt3 [color="#39ffb0", label="modern OCI CDI"];
+}

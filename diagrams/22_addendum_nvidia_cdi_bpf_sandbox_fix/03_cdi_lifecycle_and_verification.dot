@@ -1,0 +1,17 @@
+digraph CdiLifecycleVerification {
+  rankdir=TB;
+  bgcolor="#0a0e12"; fontname="Helvetica"; fontcolor="#dfe6ee"; labelloc="t"; fontsize=16;
+  node [style=filled, fontname="Helvetica", fontcolor="#dfe6ee", shape=box, penwidth=1.5, fillcolor="#1a1f26", color="#556070"];
+  edge [color="#556070", fontcolor="#ffa93a", fontname="Helvetica"];
+  label="Native NVIDIA CDI Boot Lifecycle & Live Hermes Sandbox Verification";
+
+  systemd [fillcolor="#152a3a", color="#39d0ff", label="Automatic CDI Refresh (Already Enabled)\nnvidia-cdi-refresh.service (boot, before container engines)\nnvidia-cdi-refresh.path (triggers on driver / toolkit upgrades)\nGenerates /var/run/cdi/nvidia.yaml (CDI v0.7.0)"];
+
+  docker [fillcolor="#152a3a", color="#39d0ff", label="Docker 29.1.3 Native CDI Injection\nterminal.docker_extra_args: --device=nvidia.com/gpu=all\nMounts GPU devices & libs directly via OCI spec (no legacy BPF hook)"];
+
+  sandbox [fillcolor="#0f2a20", color="#39ffb0", label="Hermes Sandbox Container (hermes-sandbox:net)\nNon-root uid=1000(pn)  |  seccomp-hermes-net.json  |  hermes-sbx\nGPU 0: NVIDIA GeForce RTX 4080 SUPER\nGPU 1: NVIDIA GeForce RTX 5070"];
+
+  verify [fillcolor="#0f2a20", color="#39ffb0", penwidth=2.5, label="Verified Live via Hermes tools.terminal_tool (2026-12-17)\nexit_code: 0  |  nvidia-smi -L: both GPUs OK  |  /workspace RW: SANDBOX_OK\nnet.core.bpf_jit_harden = 2 intact  |  6 running containers undisturbed"];
+
+  systemd -> docker -> sandbox -> verify;
+}

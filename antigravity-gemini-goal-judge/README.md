@@ -19,6 +19,14 @@
 
 ---
 
+## Diagrams
+
+![goal routing before and after](../diagrams/21_addendum_antigravity_gemini_goal_judge/01_goal_routing_before_after.svg)
+![plugin transport and safety](../diagrams/21_addendum_antigravity_gemini_goal_judge/02_plugin_transport_and_safety.svg)
+![antigravity verification matrix](../diagrams/21_addendum_antigravity_gemini_goal_judge/03_verification_matrix.svg)
+
+---
+
 ## Documents in This Session
 
 | File | Contents |

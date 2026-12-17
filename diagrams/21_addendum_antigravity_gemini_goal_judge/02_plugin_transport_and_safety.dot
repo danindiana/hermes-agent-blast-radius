@@ -1,0 +1,19 @@
+digraph AntigravityTransportSafety {
+  rankdir=TB;
+  bgcolor="#0a0e12"; fontname="Helvetica"; fontcolor="#dfe6ee"; labelloc="t"; fontsize=16;
+  node [style=filled, fontname="Helvetica", fontcolor="#dfe6ee", shape=box, penwidth=1.5, fillcolor="#1a1f26", color="#556070"];
+  edge [color="#556070", fontcolor="#ffa93a", fontname="Helvetica"];
+  label="Antigravity Plugin Architecture, Transport, and Safety Guardrails";
+
+  aux [fillcolor="#152a3a", color="#39d0ff", label="Hermes agent/auxiliary_client.py\n_resolve_external_process_branch()\nResolves antigravity via PROVIDER_REGISTRY"];
+
+  client [fillcolor="#152a3a", color="#39d0ff", label="AntigravityClient / AsyncAntigravityClient\n(HERMES_ASYNC_CLIENT registered)\nSync + Async + Real-time Streaming (.chat.completions.create)"];
+
+  guardrails [fillcolor="#3a2a0a", color="#ffa93a", label="Stateless Judge Guardrails\n1. Prompts sent via stdin NDJSON (not argv / hidden from ps)\n2. Isolated empty 0700 cwd (~/.hermes/cache/antigravity-cwd)\n3. --disable-slash-commands + explicit no-tool preamble\n4. --print-timeout <N>s + hard subprocess kill grace"];
+
+  agy [fillcolor="#1a1f26", color="#39d0ff", label="Local Antigravity CLI (/home/smduck/.local/bin/agy)\n--model gemini-4-hydrogen-low --disable-slash-commands\n--input-format stream-json --output-format stream-json"];
+
+  resp [fillcolor="#0f2a20", color="#39ffb0", penwidth=2.5, label="OpenAI-Compatible ChatCompletion Output\n.choices[0].message.content  +  .usage token counts\nZero extra HTTP daemons  |  Zero open ports  |  Survives hermes update"];
+
+  aux -> client -> guardrails -> agy -> resp;
+}

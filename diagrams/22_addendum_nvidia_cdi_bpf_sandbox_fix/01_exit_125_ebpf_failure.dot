@@ -1,0 +1,17 @@
+digraph Exit125EbpfFailure {
+  rankdir=TB;
+  bgcolor="#0a0e12"; fontname="Helvetica"; fontcolor="#dfe6ee"; labelloc="t"; fontsize=16;
+  node [style=filled, fontname="Helvetica", fontcolor="#dfe6ee", shape=box, penwidth=1.5, fillcolor="#1a1f26", color="#556070"];
+  edge [color="#556070", fontcolor="#ffa93a", fontname="Helvetica"];
+  label="Root Cause: Why Hermes Docker Sandbox Failed With Exit 125";
+
+  call [fillcolor="#152a3a", color="#39d0ff", label="Hermes terminal / write_file Tool Call\nSpawns docker run -d ... --gpus=all --device=/dev/nvidia*\nImage: hermes-sandbox:net  |  docker.io 29.1.3 + runc 1.3.4"];
+
+  hook [fillcolor="#3a2a0a", color="#ffa93a", label="OCI Prestart Hook #0 (Legacy Mode)\n--gpus=all invokes nvidia-container-cli (1.20.3-1)\nAuto-detected mode: 'legacy' on cgroup v2 (systemd driver)"];
+
+  bpf [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", label="Hardened Kernel eBPF Collision\nHost sysctl: net.core.bpf_jit_harden = 2 (kernel 6.8.0-155)\nnvidia-container-cli tries to read back & rewrite cgroup v2 device BPF\nReadback yields 0 valid insns -> verifier rejects program"];
+
+  err [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", penwidth=2.5, label="Container Init Aborts (Docker Exit 125)\n'load program: invalid argument: last insn is not an exit or jmp'\n'processed 0 insns' -> Both terminal & write_file completely blocked"];
+
+  call -> hook -> bpf -> err;
+}

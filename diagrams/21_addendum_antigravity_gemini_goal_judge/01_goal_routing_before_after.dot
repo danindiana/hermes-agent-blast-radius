@@ -1,0 +1,23 @@
+digraph GoalRoutingBeforeAfter {
+  rankdir=TB;
+  bgcolor="#0a0e12"; fontname="Helvetica"; fontcolor="#dfe6ee"; labelloc="t"; fontsize=16;
+  node [style=filled, fontname="Helvetica", fontcolor="#dfe6ee", shape=box, penwidth=1.5, fillcolor="#1a1f26", color="#556070"];
+  edge [color="#556070", fontcolor="#ffa93a", fontname="Helvetica"];
+  label="Hermes /goal & /goal draft Routing: Before (Anthropic) vs After (Antigravity Gemini 4)";
+
+  surfaces [fillcolor="#152a3a", color="#39d0ff", label="All Hermes /goal Surfaces\nClassic CLI  |  TUI  |  Desktop  |  Messaging Gateway  |  Kanban --goal\n(Main turns: local Ollama  |  Every turn calls judge_goal / draft_contract)"];
+
+  before [fillcolor="#4a0808", color="#ff4d4d", fontcolor="#fff0f0", label="BEFORE: auxiliary.goal_judge in config.yaml\nprovider: anthropic\nmodel: claude-haiku-4-5-20251001\n(Routed /goal judging & /goal draft to Claude)"];
+
+  gap [fillcolor="#3a2a0a", color="#ffa93a", label="Why Built-in Google Plugin Was Not Ready\ngoogle-ai-ultra: logged out (auth.json empty)\nGEMINI_API_KEY / GOOGLE_API_KEY: unset in ~/.hermes/.env\nLocal agy CLI: already authenticated with Gemini 4 models"];
+
+  plugin [fillcolor="#152a3a", color="#39d0ff", label="NEW Native Model-Provider Plugin (0 Core Edits)\n~/.hermes/plugins/model-providers/antigravity/\nauth_type: external_process  |  process_command: agy\naliases: agy, antigravity-gemini  |  strict_client: true"];
+
+  after [fillcolor="#0f2a20", color="#39ffb0", penwidth=2.5, label="AFTER: auxiliary.goal_judge in config.yaml\nprovider: antigravity\nmodel: gemini-4-hydrogen-low (~1.0s/call)\nAll /goal verdicts & /goal draft contracts served by Google Gemini 4"];
+
+  surfaces -> before [label="prior config"];
+  surfaces -> plugin [label="call_llm(task='goal_judge')"];
+  before -> gap [style=dashed, label="switch to Gemini"];
+  gap -> plugin [style=dashed, label="wire local agy"];
+  plugin -> after [color="#39ffb0"];
+}

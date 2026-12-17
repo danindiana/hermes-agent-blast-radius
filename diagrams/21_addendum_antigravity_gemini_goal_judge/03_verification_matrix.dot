@@ -1,0 +1,19 @@
+digraph AntigravityVerification {
+  rankdir=TB;
+  bgcolor="#0a0e12"; fontname="Helvetica"; fontcolor="#dfe6ee"; labelloc="t"; fontsize=16;
+  node [style=filled, fontname="Helvetica", fontcolor="#dfe6ee", shape=box, penwidth=1.5, fillcolor="#1a1f26", color="#556070"];
+  edge [color="#556070", fontcolor="#ffa93a", fontname="Helvetica"];
+  label="Live 14-Point End-to-End Verification (calisota, 2026-12-17)";
+
+  reg [fillcolor="#0f2a20", color="#39ffb0", label="1. Plugin Discovery & Validation\nhermes auth status antigravity -> logged in\nhermes plugins list -> enabled user 1.0.0 antigravity\nhermes plugins validate -> PASSED (security scan safe, 0 core overrides)"];
+
+  verdicts [fillcolor="#0f2a20", color="#39ffb0", label="2. Live judge_goal() Verdicts (Gemini 4 Hydrogen)\nIn-progress task -> 'continue' (accurate rationale)\nCompleted task   -> 'done' (verified evidence)\nMissing AWS key  -> 'needs_user' (pauses cleanly)"];
+
+  draft [fillcolor="#0f2a20", color="#39ffb0", label="3. Live /goal draft & Kanban Readiness\ndraft_contract() -> full 5-field GoalContract\n(outcome, verification, constraints, boundaries, stop_when)\ntools.kanban_tools._goal_judge_available() -> True"];
+
+  modes [fillcolor="#0f2a20", color="#39ffb0", label="4. All Client Modes Verified\nSync call_llm(task='goal_judge') -> PASS\nStreaming call_llm(stream=True)  -> 'STREAM_OK'\nAsync async_call_llm()           -> 'ASYNC_CALL_LLM_OK'"];
+
+  ops [fillcolor="#0f2a20", color="#39ffb0", penwidth=2.5, label="5. Operational Hygiene\nhermes-gateway.service restarted -> active (running), 0 errors\ngit status in hermes-agent       -> clean (0 core edits)\n~/.hermes/cache/antigravity-cwd  -> empty (0700)"];
+
+  reg -> verdicts -> draft -> modes -> ops;
+}

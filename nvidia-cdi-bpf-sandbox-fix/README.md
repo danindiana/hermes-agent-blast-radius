@@ -18,6 +18,8 @@ subprocess.CalledProcessError: Command '['/usr/bin/docker', 'run', '-d', ..., '-
 
 ## Root Cause
 
+![docker exit 125 eBPF failure](../diagrams/22_addendum_nvidia_cdi_bpf_sandbox_fix/01_exit_125_ebpf_failure.svg)
+
 Running the exact Hermes `docker run` command directly captured the daemon's `stderr`:
 ```text
 docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: error running prestart hook #0: exit status 1, stdout: , stderr: Auto-detected mode as 'legacy'
@@ -41,6 +43,8 @@ processed 0 insns (limit 1000000) max_states_per_insn 0 total_states 0 peak_stat
 | **Switch to native CDI (`--device=nvidia.com/gpu=all`)** | **Yes** | **Yes** | **No** | **Selected — cleanest & strongest** |
 
 Docker `29.1.3` natively supports CDI (`docker info` already advertises `cdi: nvidia.com/gpu=all` from `/var/run/cdi/nvidia.yaml`), and `nvidia-cdi-refresh.service` + `nvidia-cdi-refresh.path` are already `enabled` to regenerate `/var/run/cdi/nvidia.yaml` automatically on boot (before container engines) and on any NVIDIA driver or toolkit upgrade.
+
+![legacy vs CDI tradeoffs](../diagrams/22_addendum_nvidia_cdi_bpf_sandbox_fix/02_legacy_vs_cdi_tradeoffs.svg)
 
 ---
 
@@ -68,6 +72,8 @@ See also [config-snippet.yaml](config-snippet.yaml).
 ---
 
 ## Live Verification
+
+![CDI lifecycle and verification](../diagrams/22_addendum_nvidia_cdi_bpf_sandbox_fix/03_cdi_lifecycle_and_verification.svg)
 
 1. **Direct `docker run` with exact Hermes flags + `--device=nvidia.com/gpu=all`:**
    ```text

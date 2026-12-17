@@ -573,6 +573,10 @@ Hermes's `/goal` continuation loop (CLI, TUI, Desktop, Messaging Gateway, `/goal
 2. **Zero core repo edits:** `hermes-agent` stays completely clean (`0` modified files) and survives `hermes update` intact; `hermes plugins validate` passes (`security scan — safe`, `no core override`).
 3. **Config cutover & live verification (2026-12-17):** Pointed `auxiliary.goal_judge` in `~/.hermes/config.yaml` to `provider: antigravity`, `model: gemini-4-hydrogen-low` (`~1.0s` per judge call). Verified live across 14 checks: `hermes auth status antigravity`, `get_text_auxiliary_client("goal_judge")`, Kanban `_goal_judge_available()`, live `judge_goal()` (`continue` / `done` / `needs_user`), `/goal draft` (`draft_contract()`), streaming `call_llm()`, async `async_call_llm()`, and clean `hermes-gateway.service` restart.
 
+![goal routing before and after](diagrams/21_addendum_antigravity_gemini_goal_judge/01_goal_routing_before_after.svg)
+![plugin transport and safety](diagrams/21_addendum_antigravity_gemini_goal_judge/02_plugin_transport_and_safety.svg)
+![antigravity verification matrix](diagrams/21_addendum_antigravity_gemini_goal_judge/03_verification_matrix.svg)
+
 ## Addendum: Fixing Docker sandbox exit `125` (`nvidia-container-cli` eBPF failure) via native NVIDIA CDI
 
 Full standalone write-up and config snippet: **[`nvidia-cdi-bpf-sandbox-fix/README.md`](nvidia-cdi-bpf-sandbox-fix/README.md)**.
@@ -582,6 +586,10 @@ After `nvidia-container-toolkit` upgraded (`1.20.2-1 -> 1.20.3-1` on `2026-12-16
 - **Root cause:** Legacy `--gpus=all` invokes `nvidia-container-cli` in legacy prestart-hook mode, whose cgroup v2 eBPF device-filter rewriter fails under `bpf_jit_harden = 2` (`load program: invalid argument: last insn is not an exit or jmp`, `processed 0 insns`).
 - **Fix (zero security weakening, zero daemon restart):** Replaced `--gpus=all` and the 5 manual `--device=/dev/nvidia*` entries in `terminal.docker_extra_args` with Docker's native CDI flag `--device=nvidia.com/gpu=all`. `nvidia-cdi-refresh.service` and `nvidia-cdi-refresh.path` are already enabled to regenerate `/var/run/cdi/nvidia.yaml` across boots and driver/toolkit upgrades.
 - **Verified live (2026-12-17):** End-to-end Hermes `tools.terminal_tool` test passed (`exit_code: 0`, `uid=1000(pn)`, both RTX 4080 SUPER and RTX 5070 visible via `nvidia-smi -L`, `/workspace` read/write verified, `net.core.bpf_jit_harden = 2` and cgroup v2 device isolation preserved).
+
+![docker exit 125 eBPF failure](diagrams/22_addendum_nvidia_cdi_bpf_sandbox_fix/01_exit_125_ebpf_failure.svg)
+![legacy vs CDI tradeoffs](diagrams/22_addendum_nvidia_cdi_bpf_sandbox_fix/02_legacy_vs_cdi_tradeoffs.svg)
+![CDI lifecycle and verification](diagrams/22_addendum_nvidia_cdi_bpf_sandbox_fix/03_cdi_lifecycle_and_verification.svg)
 
 ## How to apply this yourself
 
@@ -663,6 +671,14 @@ diagrams/
     02_model_picker_visibility.{dot,svg,png}
     03_live_429k_breakthrough.{dot,svg,png}
     04_upstream_and_update_lifecycle.{dot,svg,png}
+  21_addendum_antigravity_gemini_goal_judge/
+    01_goal_routing_before_after.{dot,svg,png}
+    02_plugin_transport_and_safety.{dot,svg,png}
+    03_verification_matrix.{dot,svg,png}
+  22_addendum_nvidia_cdi_bpf_sandbox_fix/
+    01_exit_125_ebpf_failure.{dot,svg,png}
+    02_legacy_vs_cdi_tradeoffs.{dot,svg,png}
+    03_cdi_lifecycle_and_verification.{dot,svg,png}
 qwen4-400k-context-wall/             # full 400K->1M context wall write-up, Modelfile, Hermes patch, upstream issue/PR
 qwen4-1m-live-switchover/            # live switchover gotchas, /model picker UX, 429K breakthrough past 412K wall, watchdog math
 antigravity-gemini-goal-judge/       # native Hermes model-provider plugin for agy (Google Gemini 4) + /goal judge cutover & verification
