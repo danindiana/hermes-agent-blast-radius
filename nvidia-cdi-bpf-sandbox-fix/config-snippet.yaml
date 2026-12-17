@@ -1,0 +1,10 @@
+terminal:
+  backend: docker
+  docker_extra_args:
+    - --add-host=host.docker.internal:host-gateway
+    - --device=nvidia.com/gpu=all
+    - --cap-add=NET_RAW
+    - --security-opt=no-new-privileges=false
+    - --pids-limit=512
+    - --security-opt=seccomp=/home/smduck/Documents/hermes-sessions/sandbox/seccomp-hermes-net.json
+    - --network=hermes-sbx

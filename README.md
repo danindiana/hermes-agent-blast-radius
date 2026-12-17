@@ -573,6 +573,16 @@ Hermes's `/goal` continuation loop (CLI, TUI, Desktop, Messaging Gateway, `/goal
 2. **Zero core repo edits:** `hermes-agent` stays completely clean (`0` modified files) and survives `hermes update` intact; `hermes plugins validate` passes (`security scan — safe`, `no core override`).
 3. **Config cutover & live verification (2026-12-17):** Pointed `auxiliary.goal_judge` in `~/.hermes/config.yaml` to `provider: antigravity`, `model: gemini-4-hydrogen-low` (`~1.0s` per judge call). Verified live across 14 checks: `hermes auth status antigravity`, `get_text_auxiliary_client("goal_judge")`, Kanban `_goal_judge_available()`, live `judge_goal()` (`continue` / `done` / `needs_user`), `/goal draft` (`draft_contract()`), streaming `call_llm()`, async `async_call_llm()`, and clean `hermes-gateway.service` restart.
 
+## Addendum: Fixing Docker sandbox exit `125` (`nvidia-container-cli` eBPF failure) via native NVIDIA CDI
+
+Full standalone write-up and config snippet: **[`nvidia-cdi-bpf-sandbox-fix/README.md`](nvidia-cdi-bpf-sandbox-fix/README.md)**.
+
+After `nvidia-container-toolkit` upgraded (`1.20.2-1 -> 1.20.3-1` on `2026-12-16 23:23 CST`) alongside `docker.io 29.1.3`, `runc 1.3.4`, kernel `6.8.0-155-generic`, and `net.core.bpf_jit_harden = 2`, every Hermes `terminal` and `write_file` call failed at container creation with Docker exit `125`:
+
+- **Root cause:** Legacy `--gpus=all` invokes `nvidia-container-cli` in legacy prestart-hook mode, whose cgroup v2 eBPF device-filter rewriter fails under `bpf_jit_harden = 2` (`load program: invalid argument: last insn is not an exit or jmp`, `processed 0 insns`).
+- **Fix (zero security weakening, zero daemon restart):** Replaced `--gpus=all` and the 5 manual `--device=/dev/nvidia*` entries in `terminal.docker_extra_args` with Docker's native CDI flag `--device=nvidia.com/gpu=all`. `nvidia-cdi-refresh.service` and `nvidia-cdi-refresh.path` are already enabled to regenerate `/var/run/cdi/nvidia.yaml` across boots and driver/toolkit upgrades.
+- **Verified live (2026-12-17):** End-to-end Hermes `tools.terminal_tool` test passed (`exit_code: 0`, `uid=1000(pn)`, both RTX 4080 SUPER and RTX 5070 visible via `nvidia-smi -L`, `/workspace` read/write verified, `net.core.bpf_jit_harden = 2` and cgroup v2 device isolation preserved).
+
 ## How to apply this yourself
 
 See [`diagrams/11_howto_setup`](diagrams/11_howto_setup.svg) for the full flow. Short version:
@@ -656,6 +666,7 @@ diagrams/
 qwen4-400k-context-wall/             # full 400K->1M context wall write-up, Modelfile, Hermes patch, upstream issue/PR
 qwen4-1m-live-switchover/            # live switchover gotchas, /model picker UX, 429K breakthrough past 412K wall, watchdog math
 antigravity-gemini-goal-judge/       # native Hermes model-provider plugin for agy (Google Gemini 4) + /goal judge cutover & verification
+nvidia-cdi-bpf-sandbox-fix/          # Docker exit 125 (nvidia-container-cli eBPF / bpf_jit_harden=2) RCA & native NVIDIA CDI fix
 docker/hermes-sandbox-nettools/      # raw-socket network tools: image, seccomp copy, egress script, config
 docker/hermes-sandbox-seccomp/       # profile, builder, workload, negative tests, evidence
 docker/hermes-sandbox-graphviz/Dockerfile   # the validated derived-image recipe (Graphviz example)
