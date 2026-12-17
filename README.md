@@ -563,6 +563,16 @@ Actually switching the live resumed 400K+ session onto `qwen4:1m` (and filing up
 ![live 429k breakthrough](diagrams/20_addendum_qwen4_1m_switchover/03_live_429k_breakthrough.svg)
 ![upstream update lifecycle](diagrams/20_addendum_qwen4_1m_switchover/04_upstream_and_update_lifecycle.svg)
 
+## Addendum: Redirecting `/goal` (`auxiliary.goal_judge`) to Google Gemini 4 via Antigravity CLI (`agy`)
+
+Full standalone write-up, plugin source, and verification log: **[`antigravity-gemini-goal-judge/README.md`](antigravity-gemini-goal-judge/README.md)**.
+
+Hermes's `/goal` continuation loop (CLI, TUI, Desktop, Messaging Gateway, `/goal draft`, and Kanban `--goal` cards) previously routed `auxiliary.goal_judge` to `anthropic / claude-haiku-4-5-20251001`. To redirect `/goal` judging and contract drafting to **Google Gemini 4** without editing `hermes-agent` core or running a separate HTTP proxy daemon:
+
+1. **Native `external_process` model-provider plugin (`~/.hermes/plugins/model-providers/antigravity/`):** Registers `AntigravityProfile` (`aliases: agy, antigravity-gemini`, `strict_client=True`) backed by the locally authenticated `agy` CLI over `stdin` NDJSON (`--disable-slash-commands --input-format stream-json --output-format stream-json`), with an isolated empty `0700` scratch `cwd`, explicit no-tool preamble, bounded timeouts, and sync + streaming + async (`HERMES_ASYNC_CLIENT`) support.
+2. **Zero core repo edits:** `hermes-agent` stays completely clean (`0` modified files) and survives `hermes update` intact; `hermes plugins validate` passes (`security scan — safe`, `no core override`).
+3. **Config cutover & live verification (2026-12-17):** Pointed `auxiliary.goal_judge` in `~/.hermes/config.yaml` to `provider: antigravity`, `model: gemini-4-hydrogen-low` (`~1.0s` per judge call). Verified live across 14 checks: `hermes auth status antigravity`, `get_text_auxiliary_client("goal_judge")`, Kanban `_goal_judge_available()`, live `judge_goal()` (`continue` / `done` / `needs_user`), `/goal draft` (`draft_contract()`), streaming `call_llm()`, async `async_call_llm()`, and clean `hermes-gateway.service` restart.
+
 ## How to apply this yourself
 
 See [`diagrams/11_howto_setup`](diagrams/11_howto_setup.svg) for the full flow. Short version:
@@ -645,6 +655,7 @@ diagrams/
     04_upstream_and_update_lifecycle.{dot,svg,png}
 qwen4-400k-context-wall/             # full 400K->1M context wall write-up, Modelfile, Hermes patch, upstream issue/PR
 qwen4-1m-live-switchover/            # live switchover gotchas, /model picker UX, 429K breakthrough past 412K wall, watchdog math
+antigravity-gemini-goal-judge/       # native Hermes model-provider plugin for agy (Google Gemini 4) + /goal judge cutover & verification
 docker/hermes-sandbox-nettools/      # raw-socket network tools: image, seccomp copy, egress script, config
 docker/hermes-sandbox-seccomp/       # profile, builder, workload, negative tests, evidence
 docker/hermes-sandbox-graphviz/Dockerfile   # the validated derived-image recipe (Graphviz example)

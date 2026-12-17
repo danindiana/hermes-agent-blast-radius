@@ -1,0 +1,4 @@
+auxiliary:
+  goal_judge:
+    provider: antigravity
+    model: gemini-4-hydrogen-low

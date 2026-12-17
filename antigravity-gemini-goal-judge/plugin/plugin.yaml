@@ -1,0 +1,5 @@
+name: antigravity
+kind: model-provider
+version: 1.0.0
+description: Google Gemini models via the local Antigravity CLI (agy) external-process adapter
+author: calisota
