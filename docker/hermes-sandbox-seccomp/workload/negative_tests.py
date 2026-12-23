@@ -26,7 +26,10 @@ CLONE = 56; ctypes.set_errno(0); r = libc.syscall(CLONE, ctypes.c_long(0x1000000
 if r == 0: os._exit(0)
 expect("clone(CLONE_NEWUSER) refused", r == -1 and e == EPERM, f"errno={e}")
 for fam, nm in [(17, "AF_PACKET"), (38, "AF_ALG"), (40, "AF_VSOCK"), (9, "AF_KEY")]:
-    try: socket.socket(fam, socket.SOCK_RAW if fam == 17 else socket.SOCK_SEQPACKET if fam != 9 else socket.SOCK_RAW); expect(f"deny socket {nm}", False, "created!")
+    try:
+        sock = socket.socket(fam, socket.SOCK_RAW if fam == 17 else socket.SOCK_SEQPACKET if fam != 9 else socket.SOCK_RAW)
+        sock.close()
+        expect(f"deny socket {nm}", False, "created!")
     except OSError as ex: expect(f"deny socket {nm}", ex.errno == EPERM or ex.errno == 93, f"errno={ex.errno}")
 for fam, nm in [(socket.AF_UNIX, "AF_UNIX"), (socket.AF_INET, "AF_INET"), (socket.AF_INET6, "AF_INET6")]:
     try: socket.socket(fam, socket.SOCK_STREAM).close(); expect(f"allow socket {nm}", True)

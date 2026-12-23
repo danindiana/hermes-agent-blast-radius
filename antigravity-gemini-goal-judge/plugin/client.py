@@ -11,8 +11,10 @@ import asyncio
 import json
 import logging
 import os
+import selectors
 import shutil
 import subprocess
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -225,12 +227,56 @@ def _build_agy_argv(binary: str, model: str, print_timeout_s: int, extra_args: l
 class _AntigravityStream:
     """Context-manageable streaming iterator yielding OpenAI ChatCompletionChunk namespaces."""
 
+    _MAX_STDERR_BYTES = 64 * 1024
+
     def __init__(self, proc: subprocess.Popen[str], model: str, deadline: float):
         self._proc = proc
         self._model = model
         self._deadline = deadline
         self._cid = f"agy-{uuid.uuid4().hex[:12]}"
         self._closed = False
+        self._stderr_chunks: list[str] = []
+        self._stderr_thread: threading.Thread | None = None
+        if self._proc.stderr is not None:
+            self._stderr_thread = threading.Thread(target=self._drain_stderr, daemon=True)
+            self._stderr_thread.start()
+
+    def _drain_stderr(self) -> None:
+        pipe = self._proc.stderr
+        if pipe is None:
+            return
+        total = 0
+        try:
+            while True:
+                chunk = pipe.read(4096)
+                if not chunk:
+                    break
+                if total < self._MAX_STDERR_BYTES:
+                    keep = chunk[: self._MAX_STDERR_BYTES - total]
+                    self._stderr_chunks.append(keep)
+                    total += len(keep)
+        except Exception:
+            pass
+
+    def _readline_with_deadline(self) -> str:
+        """Read one line from proc.stdout without blocking past self._deadline."""
+        stdout = self._proc.stdout
+        assert stdout is not None
+        sel = selectors.DefaultSelector()
+        try:
+            sel.register(stdout, selectors.EVENT_READ)
+            while True:
+                remaining = self._deadline - time.monotonic()
+                if remaining <= 0:
+                    self.close()
+                    raise TimeoutError(f"Antigravity CLI timed out while streaming model {self._model}")
+                events = sel.select(timeout=min(remaining, 0.5))
+                if events:
+                    return stdout.readline()
+                if self._proc.poll() is not None:
+                    return stdout.readline()
+        finally:
+            sel.close()
 
     def __iter__(self) -> Iterator[SimpleNamespace]:
         try:
@@ -239,10 +285,10 @@ class _AntigravityStream:
             result_error: str | None = None
             emitted_any = False
 
-            for raw_line in self._proc.stdout:
-                if time.monotonic() > self._deadline:
-                    self.close()
-                    raise TimeoutError(f"Antigravity CLI timed out while streaming model {self._model}")
+            while True:
+                raw_line = self._readline_with_deadline()
+                if not raw_line:
+                    break
                 line = raw_line.strip()
                 if not line or not line.startswith("{"):
                     continue
@@ -270,10 +316,14 @@ class _AntigravityStream:
                         emitted_any = True
                         yield _chunk_namespace(model=self._model, cid=self._cid, content=res["response"])
 
-            stderr_text = ""
-            if self._proc.stderr is not None:
-                stderr_text = self._proc.stderr.read().strip()
-            rc = self._proc.wait(timeout=5)
+            try:
+                rc = self._proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.close()
+                raise TimeoutError(f"Antigravity CLI failed to exit cleanly for model {self._model}")
+            if self._stderr_thread is not None:
+                self._stderr_thread.join(timeout=2)
+            stderr_text = "".join(self._stderr_chunks).strip()
             if result_error:
                 raise RuntimeError(f"Antigravity CLI error: {result_error}")
             if rc != 0 and not emitted_any:
@@ -304,6 +354,8 @@ class _AntigravityStream:
                     pipe.close()
                 except Exception:
                     pass
+        if self._stderr_thread is not None and self._stderr_thread.is_alive():
+            self._stderr_thread.join(timeout=1)
 
     def __enter__(self) -> "_AntigravityStream":
         return self

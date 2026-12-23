@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Build a default-deny Docker seccomp profile from observed syscalls (+ a small, labelled margin).
 usage: build_profile.py counts.json [more counts.json...] -o seccomp-hermes.json [--report report.json]"""
-import json, sys, argparse
+import argparse
+import json
 
 # Observed in the trace but deliberately NOT allowed (safe fallbacks verified by the validation suite).
 DENY_EVEN_IF_OBSERVED = {
@@ -29,13 +30,9 @@ MARGIN = {
  "ids": "getuid geteuid getgid getegid getgroups getppid gettid getpid getpgrp getpriority setpriority umask",
 }
 
-def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("counts", nargs="+"); ap.add_argument("-o", required=True); ap.add_argument("--report")
-    a = ap.parse_args()
-    observed = {}
-    for p in a.counts:
-        for k, v in json.load(open(p))["syscalls"].items():
-            observed.setdefault(k, 0); observed[k] += v["count"]
+
+def build_profile(observed: dict[str, int]):
+    """Build (profile_dict, report_dict) from a mapping of syscall name -> count."""
     plain = (set(observed) | set(RUNTIME)) - set(DENY_EVEN_IF_OBSERVED)
     margin = {s for g in MARGIN.values() for s in g.split()} - plain
     special = {"clone", "socket"}  # emitted below with argument filters
@@ -56,10 +53,38 @@ def main():
             for f in (1, 2, 10, 16)
         ],
     }
-    json.dump(prof, open(a.o, "w"), indent=1)
-    rep = {"observed_total": len(observed), "observed_allowed": sorted(plain & set(observed)),
-           "runtime_added": RUNTIME, "observed_denied_on_purpose": DENY_EVEN_IF_OBSERVED, "margin_added": sorted(margin),
-           "allowlist_size": len(allow) + 2}
-    if a.report: json.dump(rep, open(a.report, "w"), indent=1)
-    print(f"observed={len(observed)} margin={len(margin)} allow_entries={len(allow)}+clone+socket(4 families); clone3->ENOSYS")
-main()
+    rep = {
+        "observed_total": len(observed),
+        "observed_allowed": sorted(plain & set(observed)),
+        "runtime_added": RUNTIME,
+        "observed_denied_on_purpose": DENY_EVEN_IF_OBSERVED,
+        "margin_added": sorted(margin),
+        "allowlist_size": len(allow) + 2,
+    }
+    return prof, rep
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("counts", nargs="+")
+    ap.add_argument("-o", required=True)
+    ap.add_argument("--report")
+    a = ap.parse_args(argv)
+    observed = {}
+    for p in a.counts:
+        with open(p, encoding="utf-8") as fh:
+            data = json.load(fh)
+        for k, v in data["syscalls"].items():
+            observed[k] = observed.get(k, 0) + v["count"]
+    prof, rep = build_profile(observed)
+    with open(a.o, "w", encoding="utf-8") as fh:
+        json.dump(prof, fh, indent=1)
+    if a.report:
+        with open(a.report, "w", encoding="utf-8") as fh:
+            json.dump(rep, fh, indent=1)
+    allow_len = len(prof["syscalls"][0]["names"])
+    print(f"observed={len(observed)} margin={len(rep['margin_added'])} allow_entries={allow_len}+clone+socket(4 families); clone3->ENOSYS")
+
+
+if __name__ == "__main__":
+    main()

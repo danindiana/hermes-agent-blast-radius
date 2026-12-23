@@ -16,6 +16,8 @@ from typing import Any
 from providers import register_provider
 from providers.base import ProviderProfile
 
+from .client import MODEL_ALIASES as _GEMINI_MODEL_ALIASES
+
 logger = logging.getLogger(__name__)
 
 _GEMINI_FALLBACK_MODELS: tuple[str, ...] = (
@@ -34,16 +36,6 @@ _GEMINI_FALLBACK_MODELS: tuple[str, ...] = (
     "gemini-pro-orchestrator",
     "gemini-pro-orchestrator-argon",
 )
-
-_GEMINI_MODEL_ALIASES: dict[str, str] = {
-    "gemini": "gemini-4-hydrogen-low",
-    "gemini-4-hydrogen": "gemini-4-hydrogen-low",
-    "gemini-4-carbon": "gemini-4-carbon-low",
-    "gemini-4-neon": "gemini-4-neon-high",
-    "hydrogen": "gemini-4-hydrogen-low",
-    "carbon": "gemini-4-carbon-low",
-    "neon": "gemini-4-neon-high",
-}
 
 
 class AntigravityProfile(ProviderProfile):

@@ -1,0 +1,21 @@
+name: verify-code
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run Python unit tests (seccomp tools & Antigravity plugin)
+        run: python3 -m unittest discover -s tests -v
+      - name: Shell syntax check
+        run: |
+          sh -n docker/hermes-sandbox-nettools/hermes-sandbox-egress.sh
+          bash -n docker/hermes-sandbox-seccomp/tools/launch_test_container.sh
+          bash -n docker/hermes-sandbox-seccomp/workload/run_suite.sh
