@@ -25,15 +25,31 @@ def _load_module(name: str, path: Path):
     return mod
 
 
+def _load_plugin_client(plugin_dir: Path):
+    import types
+
+    pkg_name = "agy_plugin_pkg"
+    pkg = types.ModuleType(pkg_name)
+    pkg.__path__ = [str(plugin_dir)]
+    pkg.__package__ = pkg_name
+    sys.modules[pkg_name] = pkg
+    spec = importlib.util.spec_from_file_location(
+        f"{pkg_name}.client", str(plugin_dir / "client.py")
+    )
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
 extract_syscalls = _load_module(
     "extract_syscalls", REPO_ROOT / "docker/hermes-sandbox-seccomp/tools/extract_syscalls.py"
 )
 build_profile_mod = _load_module(
     "build_profile", REPO_ROOT / "docker/hermes-sandbox-seccomp/tools/build_profile.py"
 )
-agy_client = _load_module(
-    "agy_client", REPO_ROOT / "antigravity-gemini-goal-judge/plugin/client.py"
-)
+agy_client = _load_plugin_client(REPO_ROOT / "antigravity-gemini-goal-judge/plugin")
 
 
 class SeccompToolTests(unittest.TestCase):
@@ -175,6 +191,27 @@ class AntigravityClientTests(unittest.TestCase):
         self.assertEqual([c for c, _ in got], ["A", "B", "C"])
         # All 3 burst chunks must arrive within 0.35s (well before the 0.8s sleep or a 0.5s stall)
         self.assertLess(got[-1][1], 0.35, f"Burst chunks stalled: {got}")
+
+    def test_sync_timeout_kills_process_group(self):
+        # Regression test: sync _run_sync_process must kill the whole process group on timeout.
+        pid_file = Path(self.tmp.name) / "grandchild.pid"
+        fake = self._make_fake_agy(f"""
+            import subprocess, sys, time
+            _ = sys.stdin.readline()
+            child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+            open({str(pid_file)!r}, "w").write(str(child.pid))
+            time.sleep(30)
+        """)
+        t0 = time.monotonic()
+        with self.assertRaises(TimeoutError):
+            agy_client._run_sync_process([fake], "hi\n", self.tmp.name, 0.6)
+        elapsed = time.monotonic() - t0
+        self.assertLess(elapsed, 4.0)
+        if pid_file.exists():
+            gc_pid = int(pid_file.read_text().strip())
+            time.sleep(0.2)
+            with self.assertRaises(ProcessLookupError):
+                os.kill(gc_pid, 0)
 
 
 if __name__ == "__main__":
