@@ -8,12 +8,15 @@ returns OpenAI ChatCompletion-compatible objects (sync and async, streaming and 
 from __future__ import annotations
 
 import asyncio
+import codecs
 import json
 import logging
 import os
 import selectors
 import shutil
+import signal
 import subprocess
+import tempfile
 import threading
 import time
 import uuid
@@ -136,7 +139,7 @@ def _scratch_cwd() -> str:
         os.chmod(cwd_path, 0o700)
         return str(cwd_path)
     except OSError:
-        return "/tmp"
+        return tempfile.mkdtemp(prefix="agy-cwd-")
 
 
 def _effective_timeout_seconds(timeout: Any) -> int:
@@ -229,13 +232,13 @@ class _AntigravityStream:
 
     _MAX_STDERR_BYTES = 64 * 1024
 
-    def __init__(self, proc: subprocess.Popen[str], model: str, deadline: float):
+    def __init__(self, proc: subprocess.Popen[bytes], model: str, deadline: float):
         self._proc = proc
         self._model = model
         self._deadline = deadline
         self._cid = f"agy-{uuid.uuid4().hex[:12]}"
         self._closed = False
-        self._stderr_chunks: list[str] = []
+        self._stderr_chunks: list[bytes] = []
         self._stderr_thread: threading.Thread | None = None
         if self._proc.stderr is not None:
             self._stderr_thread = threading.Thread(target=self._drain_stderr, daemon=True)
@@ -258,23 +261,47 @@ class _AntigravityStream:
         except Exception:
             pass
 
-    def _readline_with_deadline(self) -> str:
-        """Read one line from proc.stdout without blocking past self._deadline."""
+    def _iter_lines_with_deadline(self) -> Iterator[str]:
+        """Yield decoded UTF-8 lines directly from raw stdout fd without TextIOWrapper/selector stalls."""
         stdout = self._proc.stdout
         assert stdout is not None
+        fd = stdout.fileno()
+        decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        buf = ""
         sel = selectors.DefaultSelector()
         try:
-            sel.register(stdout, selectors.EVENT_READ)
+            sel.register(fd, selectors.EVENT_READ)
             while True:
+                while "\n" in buf:
+                    line, buf = buf.split("\n", 1)
+                    yield line
                 remaining = self._deadline - time.monotonic()
                 if remaining <= 0:
                     self.close()
                     raise TimeoutError(f"Antigravity CLI timed out while streaming model {self._model}")
                 events = sel.select(timeout=min(remaining, 0.5))
-                if events:
-                    return stdout.readline()
-                if self._proc.poll() is not None:
-                    return stdout.readline()
+                if not events:
+                    if self._proc.poll() is not None:
+                        # Drain any final bytes before EOF
+                        try:
+                            chunk = os.read(fd, 4096)
+                        except OSError:
+                            chunk = b""
+                        if chunk:
+                            buf += decoder.decode(chunk)
+                            continue
+                        buf += decoder.decode(b"", final=True)
+                        if buf:
+                            yield buf
+                        return
+                    continue
+                chunk = os.read(fd, 4096)
+                if not chunk:
+                    buf += decoder.decode(b"", final=True)
+                    if buf:
+                        yield buf
+                    return
+                buf += decoder.decode(chunk)
         finally:
             sel.close()
 
@@ -285,10 +312,7 @@ class _AntigravityStream:
             result_error: str | None = None
             emitted_any = False
 
-            while True:
-                raw_line = self._readline_with_deadline()
-                if not raw_line:
-                    break
+            for raw_line in self._iter_lines_with_deadline():
                 line = raw_line.strip()
                 if not line or not line.startswith("{"):
                     continue
@@ -323,7 +347,7 @@ class _AntigravityStream:
                 raise TimeoutError(f"Antigravity CLI failed to exit cleanly for model {self._model}")
             if self._stderr_thread is not None:
                 self._stderr_thread.join(timeout=2)
-            stderr_text = "".join(self._stderr_chunks).strip()
+            stderr_text = b"".join(self._stderr_chunks).decode("utf-8", errors="replace").strip()
             if result_error:
                 raise RuntimeError(f"Antigravity CLI error: {result_error}")
             if rc != 0 and not emitted_any:
@@ -340,11 +364,19 @@ class _AntigravityStream:
         self._closed = True
         try:
             if self._proc.poll() is None:
-                self._proc.terminate()
+                try:
+                    os.killpg(self._proc.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                except OSError:
+                    self._proc.terminate()
                 try:
                     self._proc.wait(timeout=3)
                 except subprocess.TimeoutExpired:
-                    self._proc.kill()
+                    try:
+                        os.killpg(self._proc.pid, signal.SIGKILL)
+                    except OSError:
+                        self._proc.kill()
                     self._proc.wait(timeout=2)
         except Exception:
             pass
@@ -387,14 +419,13 @@ class _AntigravityCompletions:
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
+                bufsize=0,
                 cwd=cwd,
+                start_new_session=True,
             )
             assert proc.stdin is not None
             try:
-                proc.stdin.write(payload)
+                proc.stdin.write(payload.encode("utf-8"))
                 proc.stdin.close()
             except Exception:
                 proc.kill()

@@ -146,6 +146,36 @@ class AntigravityClientTests(unittest.TestCase):
         elapsed = time.monotonic() - t0
         self.assertLess(elapsed, 4.0, f"Stream hung for {elapsed:.2f}s instead of timing out promptly")
 
+    def test_streaming_multiline_burst_yields_immediately_without_selector_stall(self):
+        # Regression test: multiple JSON lines written in a single OS pipe write followed by
+        # a pause must all yield immediately (no TextIOWrapper + selectors 0.5s stall).
+        fake = self._make_fake_agy("""
+            import json, sys, time
+            _ = sys.stdin.readline()
+            burst = (
+                json.dumps({"event": "init", "conversation_id": "burst1"}) + "\\n" +
+                json.dumps({"event": "step_update", "step_update": {"step_type": "agent_response", "text_delta": "A"}}) + "\\n" +
+                json.dumps({"event": "step_update", "step_update": {"step_type": "agent_response", "text_delta": "B"}}) + "\\n" +
+                json.dumps({"event": "step_update", "step_update": {"step_type": "agent_response", "text_delta": "C"}}) + "\\n"
+            )
+            sys.stdout.write(burst)
+            sys.stdout.flush()
+            time.sleep(0.8)
+            print(json.dumps({"event": "result", "result": {"status": "OK"}}), flush=True)
+        """)
+        client = agy_client.AntigravityClient(command=fake)
+        got = []
+        t0 = time.monotonic()
+        with client.chat.completions.create(
+            model="gemini", messages=[{"role": "user", "content": "burst"}], stream=True, timeout=10
+        ) as stream:
+            for ch in stream:
+                if ch.choices[0].delta.content:
+                    got.append((ch.choices[0].delta.content, time.monotonic() - t0))
+        self.assertEqual([c for c, _ in got], ["A", "B", "C"])
+        # All 3 burst chunks must arrive within 0.35s (well before the 0.8s sleep or a 0.5s stall)
+        self.assertLess(got[-1][1], 0.35, f"Burst chunks stalled: {got}")
+
 
 if __name__ == "__main__":
     unittest.main()
